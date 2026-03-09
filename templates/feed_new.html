@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Add Feed - RSS Reader</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, "Helvetica Neue", Arial, sans-serif;
+      color: #1a1a1a;
+      background: #fafafa;
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 1rem;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      border-bottom: 1px solid #ddd;
+      padding-bottom: 0.75rem;
+      margin-bottom: 1rem;
+    }
+    h1 { font-size: 1.25rem; font-weight: 600; }
+    h2 { font-size: 1rem; font-weight: 600; margin-bottom: 1rem; }
+    nav a {
+      color: #444;
+      text-decoration: none;
+      margin-left: 1rem;
+      font-size: 0.85rem;
+    }
+    nav a:hover { color: #000; text-decoration: underline; }
+    .config-form { margin-top: 1rem; }
+    .config-form label { display: block; font-size: 0.8rem; color: #555; margin-bottom: 0.2rem; }
+    .config-form input, .config-form select {
+      font-size: 0.85rem; padding: 0.3rem 0.5rem;
+      border: 1px solid #ccc; margin-bottom: 0.6rem;
+    }
+    .config-form input[type="text"], .config-form input[type="url"] { width: 100%; max-width: 500px; }
+    .config-form input[type="number"] { max-width: 80px; }
+    .config-form button {
+      background: #1a1a1a; color: #fafafa; border: none;
+      padding: 0.4rem 1rem; font-size: 0.8rem; cursor: pointer;
+      margin-top: 0.3rem;
+    }
+    .config-form button:hover { background: #333; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>RSS Reader</h1>
+    <nav>
+      <a href="/">All</a>
+    </nav>
+  </header>
+
+  <form class="config-form" method="post" action="/feed/create">
+    <h2>Add Feed</h2>
+
+    <label>Feed URL</label>
+    <input type="url" name="url" placeholder="https://example.com/feed.xml" required autofocus>
+
+    <label>Group</label>
+    <select name="group_id" style="max-width: 400px;">
+      <option value="">-- None --</option>
+      {% for g in all_groups %}
+      <option value="{{ g.id }}">{{ g.name }}</option>
+      {% endfor %}
+    </select>
+
+    <label>Priority (lower = higher)</label>
+    <input type="number" name="priority" value="5" min="1" max="10">
+
+    <div>
+      <button type="submit">Add Feed</button>
+    </div>
+  </form>
+</body>
+</html>

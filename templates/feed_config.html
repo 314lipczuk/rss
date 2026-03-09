@@ -1,0 +1,44 @@
+<form class="config-form"
+      method="post"
+      hx-post="/feed/{{ feed.id }}/config"
+      hx-target="#config"
+      hx-swap="innerHTML">
+  <h2>{{ feed.title or feed.url }}</h2>
+  <p style="font-size: 0.75rem; color: #999; margin-bottom: 0.8rem;">{{ feed.url }}</p>
+
+  <label>Display Name</label>
+  <input type="text" name="title" value="{{ feed.title }}">
+
+  <label>Group</label>
+  <select name="group_id" style="font-size: 0.85rem; padding: 0.3rem 0.5rem; border: 1px solid #ccc; margin-bottom: 0.6rem; max-width: 400px;">
+    <option value="">-- None --</option>
+    {% if all_groups is defined %}
+    {% for g in all_groups %}
+    <option value="{{ g.id }}" {% if feed.group_id == g.id %}selected{% endif %}>{{ g.name }}</option>
+    {% endfor %}
+    {% endif %}
+  </select>
+
+  <label>Priority (lower = higher)</label>
+  <input type="number" name="priority" value="{{ feed.priority }}" min="1" max="10" style="max-width: 80px;">
+
+  <div class="config-row">
+    <div>
+      <label>Tag Text Color</label>
+      <input type="color" name="color_text" value="{{ feed.color_text }}">
+    </div>
+    <div>
+      <label>Tag Background</label>
+      <input type="color" name="color_bg" value="{{ feed.color_bg }}">
+    </div>
+    <div>
+      <span class="feed-tag" style="background: {{ feed.color_bg }}; color: {{ feed.color_text }};">Preview</span>
+    </div>
+  </div>
+
+  <button type="submit">Save Config</button>
+</form>
+
+<form method="post" action="/feed/{{ feed.id }}/delete" style="margin-top: 0.5rem;">
+  <button type="submit" class="danger-btn" onclick="return confirm('Delete this feed and all its articles?')">Delete Feed</button>
+</form>

@@ -1,0 +1,22 @@
+<h2>Saved Articles</h2>
+
+{% if articles %}
+{% for article in articles %}
+<div class="article">
+  <div class="article-body">
+    <a href="{{ article.link }}" target="_blank" rel="noopener">{{ article.title }}</a>
+    <div class="meta">
+      <a href="/feed/{{ article.fid }}" class="feed-tag"
+         style="background: {{ article.color_bg }}; color: {{ article.color_text }};">{{ article.feed_title }}</a>
+      {% if article.date_str %}<span>{{ article.date_str }}</span>{% endif %}
+    </div>
+  </div>
+  <form hx-post="/unsave" hx-target="closest .article" hx-swap="delete">
+    <input type="hidden" name="link" value="{{ article.link }}">
+    <button class="save-btn saved" type="submit">remove</button>
+  </form>
+</div>
+{% endfor %}
+{% else %}
+<p style="color: #999; font-size: 0.85rem;">No saved articles yet.</p>
+{% endif %}

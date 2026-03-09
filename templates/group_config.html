@@ -1,0 +1,45 @@
+<form class="config-form"
+      method="post"
+      hx-post="/group/{{ group.id }}/config"
+      hx-target="#config"
+      hx-swap="innerHTML">
+  <h2 style="display:inline;">{{ group.name }}</h2>
+  <span class="group-tag" style="background: {{ group.color_bg }}; color: {{ group.color_text }}; margin-left: 0.5rem;">{{ group.name }}</span>
+
+  <div style="margin-top: 0.8rem;">
+    <label>Group Name</label>
+    <input type="text" name="name" value="{{ group.name }}">
+
+    <label>Parent Group</label>
+    <select name="parent_id" style="font-size: 0.85rem; padding: 0.3rem 0.5rem; border: 1px solid #ccc; margin-bottom: 0.6rem; max-width: 400px;">
+      <option value="">-- None (top level) --</option>
+      {% if all_groups is defined %}
+      {% for g in all_groups %}
+      {% if g.id != group.id %}
+      <option value="{{ g.id }}" {% if group.parent_id == g.id %}selected{% endif %}>{{ g.name }}</option>
+      {% endif %}
+      {% endfor %}
+      {% endif %}
+    </select>
+
+    <label>Sort Order (lower = first)</label>
+    <input type="number" name="sort_order" value="{{ group.sort_order }}" min="0" style="max-width: 80px;">
+
+    <div class="config-row">
+      <div>
+        <label>Label Text Color</label>
+        <input type="color" name="color_text" value="{{ group.color_text }}">
+      </div>
+      <div>
+        <label>Label Background</label>
+        <input type="color" name="color_bg" value="{{ group.color_bg }}">
+      </div>
+    </div>
+
+    <button type="submit">Save Config</button>
+  </div>
+</form>
+
+<form method="post" action="/group/{{ group.id }}/delete" style="margin-top: 0.5rem;">
+  <button type="submit" class="danger-btn" onclick="return confirm('Delete this group? Feeds will be ungrouped.')">Delete Group</button>
+</form>

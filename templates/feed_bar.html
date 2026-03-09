@@ -1,0 +1,27 @@
+{% macro render_group(g, depth=0) %}
+<div class="feed-group" style="{% if depth > 0 %}margin-left: {{ depth * 0.6 }}rem;{% endif %}">
+  <a href="/group/{{ g.id }}" class="group-tag"
+     style="background: {{ g.color_bg }}; color: {{ g.color_text }};{% if group_id is defined and group_id == g.id %} outline: 2px solid {{ g.color_text }};{% endif %}">{{ g.name }}</a>
+  {% for f in g.feeds %}
+  <a href="/feed/{{ f.id }}" class="feed-tag-link"
+     style="background: {{ f.color_bg }}; color: {{ f.color_text }};{% if feed_id is defined and feed_id == f.id %} outline: 2px solid {{ f.color_text }};{% endif %}">{{ f.title or f.url | truncate(20) }}</a>
+  {% endfor %}
+  {% for child in g.children %}
+  {{ render_group(child, depth + 1) }}
+  {% endfor %}
+</div>
+{% endmacro %}
+
+<div class="feed-bar">
+  {% for g in group_tree %}
+  {{ render_group(g) }}
+  {% endfor %}
+  {% if ungrouped_feeds %}
+  <div class="feed-group">
+    {% for f in ungrouped_feeds %}
+    <a href="/feed/{{ f.id }}" class="feed-tag-link"
+       style="background: {{ f.color_bg }}; color: {{ f.color_text }};{% if feed_id is defined and feed_id == f.id %} outline: 2px solid {{ f.color_text }};{% endif %}">{{ f.title or f.url | truncate(20) }}</a>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>

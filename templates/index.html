@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RSS Reader</title>
+  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      height: 100%;
+      overflow: hidden;
+    }
+    body {
+      font-family: -apple-system, "Helvetica Neue", Arial, sans-serif;
+      color: #1a1a1a;
+      background: #fafafa;
+      display: flex;
+      flex-direction: column;
+      padding: 0.75rem;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      border-bottom: 1px solid #ddd;
+      padding-bottom: 0.5rem;
+      margin-bottom: 0.5rem;
+      flex-shrink: 0;
+    }
+    h1 { font-size: 1.25rem; font-weight: 600; }
+    nav a {
+      color: #444;
+      text-decoration: none;
+      margin-left: 1rem;
+      font-size: 0.85rem;
+    }
+    nav a:hover { color: #000; text-decoration: underline; }
+    .layout {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      gap: 0.5rem;
+    }
+    .panel-left {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .panel-right {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+    .panel {
+      flex: 1;
+      min-height: 0;
+      border: 1px solid #eee;
+      display: flex;
+      flex-direction: column;
+    }
+    .panel-header {
+      position: relative;
+      padding: 0.4rem 0.6rem;
+      border-bottom: 2px solid #ddd;
+      background: #fafafa;
+      flex-shrink: 0;
+    }
+    .panel-title {
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+    }
+    .panel-title:hover { color: #666; }
+    .panel-title::after {
+      content: " \25BE";
+      font-size: 0.7rem;
+      color: #999;
+    }
+    .panel-picker {
+      display: none;
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      background: #fff;
+      border: 1px solid #ddd;
+      z-index: 10;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+    .panel-picker.open { display: block; }
+    .panel-picker a {
+      display: block;
+      padding: 0.35rem 0.6rem;
+      font-size: 0.8rem;
+      color: #333;
+      text-decoration: none;
+    }
+    .panel-picker a:hover { background: #f0f0f0; }
+    .panel-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 0 0.6rem;
+    }
+    .article {
+      padding: 0.5rem 0;
+      border-bottom: 1px solid #eee;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.5rem;
+    }
+    .article-body { flex: 1; min-width: 0; }
+    .article-body > a {
+      color: #1a1a1a;
+      text-decoration: none;
+      font-size: 0.9rem;
+      line-height: 1.3;
+    }
+    .article-body > a:hover { text-decoration: underline; }
+    .meta {
+      font-size: 0.7rem;
+      color: #777;
+      margin-top: 0.15rem;
+    }
+    .feed-tag {
+      font-size: 0.65rem;
+      padding: 0.1rem 0.35rem;
+      border-radius: 2px;
+      text-decoration: none;
+    }
+    .feed-tag:hover { opacity: 0.8; }
+    .save-btn {
+      background: none;
+      border: 1px solid #ccc;
+      padding: 0.15rem 0.4rem;
+      font-size: 0.7rem;
+      cursor: pointer;
+      white-space: nowrap;
+      color: #555;
+      flex-shrink: 0;
+    }
+    .save-btn:hover { border-color: #888; }
+    .save-btn.saved { background: #1a1a1a; color: #fafafa; border-color: #1a1a1a; }
+    .loading { color: #999; padding: 1rem 0; font-size: 0.8rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>RSS Reader</h1>
+    <nav>
+      <a href="/">All</a>
+      <a href="/browse">Browse</a>
+      <a href="/feed/new">+ Feed</a>
+      <form method="post" action="/group/create" style="display:inline; margin-left: 1rem;">
+        <input type="hidden" name="name" value="New Group">
+        <button type="submit" style="background:none; border:none; color:#444; font-size:0.85rem; cursor:pointer; padding:0;">+ Group</button>
+      </form>
+    </nav>
+  </header>
+
+  <div class="layout">
+    <div class="panel-left">
+      {% set p = panels[0] %}
+      <div class="panel" id="panel-{{ p.slot }}">
+        <div class="panel-header">
+          <span class="panel-title" onclick="togglePicker('{{ p.slot }}')">{{ p.label }}</span>
+          <div class="panel-picker" id="picker-{{ p.slot }}">
+            {% for g in all_groups %}
+            <a href="#" onclick="loadPanel('{{ p.slot }}', {{ g.id }}, '{{ g.name }}'); return false;">{{ g.name }}</a>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="panel-body"
+             hx-get="/panel/articles?group_id={{ p.group_id }}"
+             hx-trigger="load"
+             hx-swap="innerHTML">
+          <div class="loading">Loading...</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel-right">
+      {% for p in panels[1:] %}
+      <div class="panel" id="panel-{{ p.slot }}">
+        <div class="panel-header">
+          <span class="panel-title" onclick="togglePicker('{{ p.slot }}')">{{ p.label }}</span>
+          <div class="panel-picker" id="picker-{{ p.slot }}">
+            {% for g in all_groups %}
+            <a href="#" onclick="loadPanel('{{ p.slot }}', {{ g.id }}, '{{ g.name }}'); return false;">{{ g.name }}</a>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="panel-body"
+             hx-get="/panel/articles?group_id={{ p.group_id }}"
+             hx-trigger="load"
+             hx-swap="innerHTML">
+          <div class="loading">Loading...</div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <script>
+    function togglePicker(slot) {
+      var picker = document.getElementById('picker-' + slot);
+      // close all others
+      document.querySelectorAll('.panel-picker.open').forEach(function(el) {
+        if (el.id !== 'picker-' + slot) el.classList.remove('open');
+      });
+      picker.classList.toggle('open');
+    }
+
+    function loadPanel(slot, groupId, name) {
+      var panel = document.getElementById('panel-' + slot);
+      var title = panel.querySelector('.panel-title');
+      var body = panel.querySelector('.panel-body');
+      var picker = document.getElementById('picker-' + slot);
+      title.textContent = name;
+      picker.classList.remove('open');
+      htmx.ajax('GET', '/panel/articles?group_id=' + groupId, {target: body, swap: 'innerHTML'});
+    }
+
+    // close pickers on outside click
+    document.addEventListener('click', function(e) {
+      if (!e.target.closest('.panel-header')) {
+        document.querySelectorAll('.panel-picker.open').forEach(function(el) {
+          el.classList.remove('open');
+        });
+      }
+    });
+  </script>
+</body>
+</html>

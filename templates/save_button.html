@@ -1,0 +1,11 @@
+{% if saved %}
+<form hx-post="/unsave" hx-swap="outerHTML">
+  <input type="hidden" name="link" value="{{ link }}">
+  <button class="save-btn saved" type="submit">saved</button>
+</form>
+{% else %}
+<form hx-post="/save" hx-swap="outerHTML">
+  <input type="hidden" name="link" value="{{ link }}">
+  <button class="save-btn" type="submit">save</button>
+</form>
+{% endif %}

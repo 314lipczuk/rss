@@ -1,0 +1,42 @@
+{% set base = "" %}
+{% if feed_id is defined and feed_id %}
+  {% set base = "/feed/" ~ feed_id %}
+{% elif group_id is defined and group_id %}
+  {% set base = "/group/" ~ group_id %}
+{% endif %}
+
+<div class="controls">
+  <button hx-get="{{ base }}/articles?sort=newest" hx-target="#content" {% if sort == 'newest' %}class="active"{% endif %}>Newest</button>
+  <button hx-get="{{ base }}/articles?sort=oldest" hx-target="#content" {% if sort == 'oldest' %}class="active"{% endif %}>Oldest</button>
+  <button hx-get="{{ base }}/articles?sort=feed" hx-target="#content" {% if sort == 'feed' %}class="active"{% endif %}>By Feed</button>
+  <button hx-get="{{ base }}/articles?sort=priority" hx-target="#content" {% if sort == 'priority' %}class="active"{% endif %}>Priority</button>
+  {% if feed_id is defined and feed_id %}
+  <button hx-post="/feed/{{ feed_id }}/refresh?sort={{ sort }}" hx-target="#content" class="ctrl-btn">Refresh</button>
+  {% elif group_id is defined and group_id %}
+  <button hx-post="/group/{{ group_id }}/refresh?sort={{ sort }}" hx-target="#content" class="ctrl-btn">Refresh</button>
+  {% endif %}
+</div>
+
+{% include "feed_bar.html" %}
+
+{% for article in articles %}
+<div class="article">
+  <div class="article-body">
+    <a href="{{ article.link }}" target="_blank" rel="noopener">{{ article.title }}</a>
+    <div class="meta">
+      <a href="/feed/{{ article.fid }}" class="feed-tag"
+         style="background: {{ article.color_bg }}; color: {{ article.color_text }};">{{ article.feed_title }}</a>
+      {% if article.date_str %}<span>{{ article.date_str }}</span>{% endif %}
+    </div>
+  </div>
+  {% if article.link %}
+  {% with saved=article.saved, link=article.link %}
+  {% include "save_button.html" %}
+  {% endwith %}
+  {% endif %}
+</div>
+{% endfor %}
+
+{% if not articles %}
+<p style="color: #999; font-size: 0.85rem; padding: 1rem 0;">No articles.</p>
+{% endif %}

@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Browse - RSS Reader</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, "Helvetica Neue", Arial, sans-serif;
+      color: #1a1a1a;
+      background: #fafafa;
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 1rem;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      border-bottom: 1px solid #ddd;
+      padding-bottom: 0.75rem;
+      margin-bottom: 1.5rem;
+    }
+    h1 { font-size: 1.25rem; font-weight: 600; }
+    h2 { font-size: 1rem; font-weight: 600; margin-bottom: 0.5rem; }
+    nav a {
+      color: #444;
+      text-decoration: none;
+      margin-left: 1rem;
+      font-size: 0.85rem;
+    }
+    nav a:hover { color: #000; text-decoration: underline; }
+    .tree { list-style: none; }
+    .tree .tree { margin-left: 1.2rem; }
+    .tree li { margin-bottom: 0.15rem; }
+    .group-node {
+      font-size: 0.85rem;
+      font-weight: 600;
+      padding: 0.25rem 0.5rem;
+      border-radius: 2px;
+      text-decoration: none;
+      display: inline-block;
+      margin-bottom: 0.2rem;
+    }
+    .group-node:hover { opacity: 0.8; }
+    .feed-node {
+      font-size: 0.85rem;
+      color: #333;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.2rem 0;
+    }
+    .feed-node:hover { color: #000; text-decoration: underline; }
+    .feed-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .feed-meta {
+      font-size: 0.7rem;
+      color: #999;
+      margin-left: 0.3rem;
+    }
+    .section {
+      margin-bottom: 1.5rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>RSS Reader</h1>
+    <nav>
+      <a href="/">All</a>
+      <a href="/feed/new">+ Feed</a>
+      <form method="post" action="/group/create" style="display:inline; margin-left: 1rem;">
+        <input type="hidden" name="name" value="New Group">
+        <button type="submit" style="background:none; border:none; color:#444; font-size:0.85rem; cursor:pointer; padding:0;">+ Group</button>
+      </form>
+    </nav>
+  </header>
+
+  <div class="section">
+    <h2>Feeds & Groups</h2>
+
+    {% macro render_tree(groups, feeds) %}
+    <ul class="tree">
+      {% for g in groups %}
+      <li>
+        <a href="/group/{{ g.id }}" class="group-node"
+           style="background: {{ g.color_bg }}; color: {{ g.color_text }};">{{ g.name }}</a>
+        {% if g.feeds or g.children %}
+        <ul class="tree">
+          {% for f in g.feeds %}
+          <li>
+            <a href="/feed/{{ f.id }}" class="feed-node">
+              <span class="feed-dot" style="background: {{ f.color_bg }}; border: 1px solid {{ f.color_text }};"></span>
+              {{ f.title or f.url | truncate(50) }}
+            </a>
+            <span class="feed-meta">pri {{ f.priority }}</span>
+          </li>
+          {% endfor %}
+          {% if g.children %}
+          {{ render_tree(g.children, []) }}
+          {% endif %}
+        </ul>
+        {% endif %}
+      </li>
+      {% endfor %}
+      {% for f in feeds %}
+      <li>
+        <a href="/feed/{{ f.id }}" class="feed-node">
+          <span class="feed-dot" style="background: {{ f.color_bg }}; border: 1px solid {{ f.color_text }};"></span>
+          {{ f.title or f.url | truncate(50) }}
+        </a>
+        <span class="feed-meta">pri {{ f.priority }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endmacro %}
+
+    {{ render_tree(group_tree, ungrouped_feeds) }}
+  </div>
+</body>
+</html>
