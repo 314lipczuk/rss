@@ -139,13 +139,7 @@
   </style>
 </head>
 <body>
-  <header>
-    <h1>RSS Reader</h1>
-    <nav>
-      <a href="/">All</a>
-      <a href="#" hx-get="/saved" hx-target="#content" hx-swap="innerHTML">Saved</a>
-    </nav>
-  </header>
+  {% include "header.html" %}
 
   <div id="config">
     {% include "group_config.html" %}

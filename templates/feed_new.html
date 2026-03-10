@@ -48,12 +48,7 @@
   </style>
 </head>
 <body>
-  <header>
-    <h1>RSS Reader</h1>
-    <nav>
-      <a href="/">All</a>
-    </nav>
-  </header>
+  {% include "header.html" %}
 
   <form class="config-form" method="post" action="/feed/create">
     <h2>Add Feed</h2>

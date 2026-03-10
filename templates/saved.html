@@ -1,22 +1,130 @@
-<h2>Saved Articles</h2>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Saved - RSS Reader</title>
+  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, "Helvetica Neue", Arial, sans-serif;
+      color: #1a1a1a;
+      background: #fafafa;
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 1rem;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      border-bottom: 1px solid #ddd;
+      padding-bottom: 0.75rem;
+      margin-bottom: 1rem;
+    }
+    h1 { font-size: 1.25rem; font-weight: 600; }
+    h2 { font-size: 1rem; font-weight: 600; margin-bottom: 0.5rem; }
+    nav a {
+      color: #444;
+      text-decoration: none;
+      margin-left: 1rem;
+      font-size: 0.85rem;
+    }
+    nav a:hover { color: #000; text-decoration: underline; }
+    .add-form {
+      display: flex;
+      gap: 0.5rem;
+      margin-bottom: 1.5rem;
+      flex-wrap: wrap;
+      align-items: flex-end;
+    }
+    .add-form input {
+      font-size: 0.85rem;
+      padding: 0.3rem 0.5rem;
+      border: 1px solid #ccc;
+    }
+    .add-form input[type="url"] { flex: 1; min-width: 200px; }
+    .add-form input[type="text"] { width: 200px; }
+    .add-form button {
+      background: #1a1a1a; color: #fafafa; border: none;
+      padding: 0.35rem 0.8rem; font-size: 0.8rem; cursor: pointer;
+    }
+    .add-form button:hover { background: #333; }
+    .article {
+      padding: 0.6rem 0;
+      border-bottom: 1px solid #eee;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.5rem;
+    }
+    .article-body { flex: 1; min-width: 0; }
+    .article-body > a {
+      color: #1a1a1a;
+      text-decoration: none;
+      font-size: 0.95rem;
+      line-height: 1.3;
+    }
+    .article-body > a:hover { text-decoration: underline; }
+    .meta {
+      font-size: 0.75rem;
+      color: #777;
+      margin-top: 0.2rem;
+    }
+    .feed-tag {
+      font-size: 0.7rem;
+      padding: 0.1rem 0.4rem;
+      border-radius: 2px;
+      text-decoration: none;
+    }
+    .feed-tag:hover { opacity: 0.8; }
+    .save-btn {
+      background: none;
+      border: 1px solid #ccc;
+      padding: 0.2rem 0.5rem;
+      font-size: 0.75rem;
+      cursor: pointer;
+      white-space: nowrap;
+      color: #555;
+      flex-shrink: 0;
+    }
+    .save-btn:hover { border-color: #888; }
+    .save-btn.saved { background: #1a1a1a; color: #fafafa; border-color: #1a1a1a; }
+  </style>
+</head>
+<body>
+  {% include "header.html" %}
 
-{% if articles %}
-{% for article in articles %}
-<div class="article">
-  <div class="article-body">
-    <a href="{{ article.link }}" target="_blank" rel="noopener">{{ article.title }}</a>
-    <div class="meta">
-      <a href="/feed/{{ article.fid }}" class="feed-tag"
-         style="background: {{ article.color_bg }}; color: {{ article.color_text }};">{{ article.feed_title }}</a>
-      {% if article.date_str %}<span>{{ article.date_str }}</span>{% endif %}
-    </div>
-  </div>
-  <form hx-post="/unsave" hx-target="closest .article" hx-swap="delete">
-    <input type="hidden" name="link" value="{{ article.link }}">
-    <button class="save-btn saved" type="submit">remove</button>
+  <h2>Saved Articles</h2>
+
+  <form class="add-form" method="post" action="/save/manual">
+    <input type="url" name="link" placeholder="https://..." required>
+    <input type="text" name="title" placeholder="Title (optional)">
+    <button type="submit">Save Link</button>
   </form>
-</div>
-{% endfor %}
-{% else %}
-<p style="color: #999; font-size: 0.85rem;">No saved articles yet.</p>
-{% endif %}
+
+  {% if articles %}
+  {% for article in articles %}
+  <div class="article">
+    <div class="article-body">
+      <a href="{{ article.link }}" target="_blank" rel="noopener">{{ article.title }}</a>
+      <div class="meta">
+        {% if article.feed_title and article.feed_title != 'Saved' %}
+        <a href="/feed/{{ article.fid }}" class="feed-tag"
+           style="background: {{ article.color_bg }}; color: {{ article.color_text }};">{{ article.feed_title }}</a>
+        {% endif %}
+        {% if article.date_str %}<span>{{ article.date_str }}</span>{% endif %}
+      </div>
+    </div>
+    <form hx-post="/unsave" hx-target="closest .article" hx-swap="delete">
+      <input type="hidden" name="link" value="{{ article.link }}">
+      <button class="save-btn saved" type="submit">remove</button>
+    </form>
+  </div>
+  {% endfor %}
+  {% else %}
+  <p style="color: #999; font-size: 0.85rem;">No saved articles yet.</p>
+  {% endif %}
+</body>
+</html>

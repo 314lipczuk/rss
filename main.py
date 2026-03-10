@@ -1,3 +1,4 @@
+import threading
 import time
 from datetime import datetime, timezone
 
@@ -8,6 +9,13 @@ from flask import Flask, render_template, request, redirect, url_for
 import db
 
 app = Flask(__name__)
+
+
+@app.template_filter("timestamp_fmt")
+def timestamp_fmt(ts):
+    if not ts:
+        return "never"
+    return datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
 FEEDS = [
     {"url": "https://hnrss.org/frontpage", "priority": 3, "group": "News"},
@@ -86,6 +94,21 @@ def refresh_all(force=False):
     db.cleanup_old()
 
 
+def _refresh_loop():
+    while True:
+        try:
+            refresh_all()
+            print("Background refresh complete.")
+        except Exception as e:
+            print(f"Background refresh error: {e}")
+        time.sleep(3600)
+
+
+def start_background_refresh():
+    t = threading.Thread(target=_refresh_loop, daemon=True)
+    t.start()
+
+
 def common_context():
     tree, ungrouped = db.build_group_tree()
     groups = db.get_all_groups()
@@ -94,7 +117,6 @@ def common_context():
 
 @app.route("/")
 def index():
-    refresh_all()
     ctx = common_context()
     all_groups = db.get_all_groups()
     group_by_name = {g["name"]: g for g in all_groups}
@@ -114,10 +136,6 @@ def panel_articles():
     group_id = request.args.get("group_id", type=int)
     sort_by = request.args.get("sort", "newest")
     if group_id:
-        group_ids = db.get_descendant_group_ids(group_id)
-        for feed in db.get_all_feeds():
-            if feed.get("group_id") in group_ids:
-                fetch_feed(feed["id"])
         articles = db.get_articles(group_id=group_id, sort_by=sort_by)
     else:
         articles = []
@@ -133,7 +151,6 @@ def browse():
 @app.route("/articles")
 def articles():
     sort_by = request.args.get("sort", "newest")
-    refresh_all()
     all_articles = db.get_articles(sort_by=sort_by)
     ctx = common_context()
     return render_template("articles.html", articles=all_articles, sort=sort_by, **ctx)
@@ -158,6 +175,15 @@ def saved():
     articles = db.get_articles(saved_only=True, sort_by="newest")
     ctx = common_context()
     return render_template("saved.html", articles=articles, **ctx)
+
+
+@app.route("/save/manual", methods=["POST"])
+def save_manual():
+    link = request.form.get("link", "").strip()
+    title = request.form.get("title", "").strip()
+    if link:
+        db.save_manual(link, title)
+    return redirect(url_for("saved"))
 
 
 # --- feed routes ---
@@ -193,7 +219,6 @@ def feed_page(feed_id):
 @app.route("/feed/<int:feed_id>/articles")
 def feed_articles(feed_id):
     sort_by = request.args.get("sort", "newest")
-    fetch_feed(feed_id)
     articles = db.get_articles(feed_id=feed_id, sort_by=sort_by)
     ctx = common_context()
     return render_template("articles.html", articles=articles, sort=sort_by, feed_id=feed_id, **ctx)
@@ -254,11 +279,6 @@ def group_page(group_id):
 @app.route("/group/<int:group_id>/articles")
 def group_articles(group_id):
     sort_by = request.args.get("sort", "newest")
-    # refresh all feeds in this group
-    group_ids = db.get_descendant_group_ids(group_id)
-    for feed in db.get_all_feeds():
-        if feed.get("group_id") in group_ids:
-            fetch_feed(feed["id"])
     articles = db.get_articles(group_id=group_id, sort_by=sort_by)
     ctx = common_context()
     return render_template("articles.html", articles=articles, sort=sort_by, group_id=group_id, **ctx)
@@ -311,6 +331,7 @@ def group_delete(group_id):
 with app.app_context():
     db.init_db()
     init_feeds()
+    start_background_refresh()
 
 
 if __name__ == "__main__":

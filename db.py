@@ -52,10 +52,17 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_articles_feed ON articles(feed_id);
         CREATE INDEX IF NOT EXISTS idx_articles_saved ON articles(saved);
     """)
-    # migrate: add group_id column if missing
+    # migrations
     cols = [r[1] for r in conn.execute("PRAGMA table_info(feeds)").fetchall()]
     if "group_id" not in cols:
         conn.execute("ALTER TABLE feeds ADD COLUMN group_id INTEGER REFERENCES groups(id) ON DELETE SET NULL")
+        conn.commit()
+    # ensure a special "Manual" feed exists for manually saved links
+    row = conn.execute("SELECT id FROM feeds WHERE url = '__manual__'").fetchone()
+    if not row:
+        conn.execute(
+            "INSERT INTO feeds (url, title, color_text, color_bg) VALUES ('__manual__', 'Saved', '#1a1a1a', '#eeeeee')"
+        )
         conn.commit()
     conn.commit()
     conn.close()
@@ -359,6 +366,22 @@ def get_articles(feed_id=None, group_id=None, saved_only=False, sort_by="newest"
 def set_saved(link, saved):
     conn = get_db()
     conn.execute("UPDATE articles SET saved = ? WHERE link = ?", (1 if saved else 0, link))
+    conn.commit()
+    conn.close()
+
+
+def save_manual(link, title=""):
+    conn = get_db()
+    manual = conn.execute("SELECT id FROM feeds WHERE url = '__manual__'").fetchone()
+    feed_id = manual["id"]
+    now = time.time()
+    conn.execute(
+        """INSERT INTO articles (feed_id, title, link, timestamp, date_str, saved, created_at)
+           VALUES (?, ?, ?, ?, ?, 1, ?)
+           ON CONFLICT(link) DO UPDATE SET saved = 1, title = CASE WHEN excluded.title != '' THEN excluded.title ELSE title END
+        """,
+        (feed_id, title or link, link, now, "", now),
+    )
     conn.commit()
     conn.close()
 

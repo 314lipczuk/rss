@@ -4,7 +4,10 @@
       hx-target="#config"
       hx-swap="innerHTML">
   <h2>{{ feed.title or feed.url }}</h2>
-  <p style="font-size: 0.75rem; color: #999; margin-bottom: 0.8rem;">{{ feed.url }}</p>
+  <p style="font-size: 0.75rem; color: #999; margin-bottom: 0.3rem;">{{ feed.url }}</p>
+  <p style="font-size: 0.75rem; color: #999; margin-bottom: 0.8rem;">
+    Last fetched: {% if feed.last_fetched %}{{ feed.last_fetched | int | timestamp_fmt }}{% else %}never{% endif %}
+  </p>
 
   <label>Display Name</label>
   <input type="text" name="title" value="{{ feed.title }}">
