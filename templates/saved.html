@@ -108,7 +108,7 @@
   {% for article in articles %}
   <div class="article">
     <div class="article-body">
-      <a href="{{ article.link }}" target="_blank" rel="noopener">{{ article.title }}</a>
+      <a href="{{ url_for('article_page', link=article.link) }}">{{ article.title }}</a>
       <div class="meta">
         {% if article.feed_title and article.feed_title != 'Saved' %}
         <a href="/feed/{{ article.fid }}" class="feed-tag"

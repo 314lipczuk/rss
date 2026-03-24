@@ -4,11 +4,13 @@ from datetime import datetime, timezone
 
 import feedparser
 import httpx
+from urllib.parse import quote_plus
 from flask import Flask, render_template, request, redirect, url_for
 
 import db
 
 app = Flask(__name__)
+app.jinja_env.filters["urlencode"] = quote_plus
 
 
 @app.template_filter("timestamp_fmt")
@@ -113,6 +115,41 @@ def common_context():
     tree, ungrouped = db.build_group_tree()
     groups = db.get_all_groups()
     return {"group_tree": tree, "ungrouped_feeds": ungrouped, "all_groups": groups}
+
+
+@app.route("/article")
+def article_page():
+    link = request.args.get("link", "")
+    if not link:
+        return redirect(url_for("index"))
+    article = db.get_article_by_link(link)
+    ctx = common_context()
+    return render_template("article.html", article=article, link=link, **ctx)
+
+
+@app.route("/article/content")
+def article_content():
+    import trafilatura
+    link = request.args.get("link", "")
+    if not link:
+        return "<p>No link provided.</p>", 400
+    try:
+        downloaded = trafilatura.fetch_url(link)
+        content = trafilatura.extract(
+            downloaded,
+            include_comments=False,
+            include_tables=True,
+            output_format="html",
+            favor_recall=True,
+        ) if downloaded else None
+    except Exception:
+        content = None
+    if not content:
+        return (
+            '<p style="color:#999;">Could not extract article content. '
+            f'<a href="{link}" target="_blank" rel="noopener">Open in new tab ↗</a></p>'
+        )
+    return content
 
 
 @app.route("/")

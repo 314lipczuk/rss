@@ -363,6 +363,21 @@ def get_articles(feed_id=None, group_id=None, saved_only=False, sort_by="newest"
     return [dict(r) for r in rows]
 
 
+def get_article_by_link(link):
+    conn = get_db()
+    row = conn.execute(
+        """SELECT a.*, f.title as feed_title, f.url as feed_url,
+                  f.priority, f.color_text, f.color_bg, f.id as fid,
+                  f.group_id
+           FROM articles a
+           JOIN feeds f ON a.feed_id = f.id
+           WHERE a.link = ?""",
+        (link,),
+    ).fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
 def set_saved(link, saved):
     conn = get_db()
     conn.execute("UPDATE articles SET saved = ? WHERE link = ?", (1 if saved else 0, link))

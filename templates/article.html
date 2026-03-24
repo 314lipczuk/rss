@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if article %}{{ article.title }}{% else %}Article{% endif %} - RSS Reader</title>
+  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      height: 100%;
+      overflow: hidden;
+      font-family: -apple-system, "Helvetica Neue", Arial, sans-serif;
+      color: #1a1a1a;
+      background: #fafafa;
+    }
+    body {
+      display: flex;
+      flex-direction: column;
+      padding: 0.75rem;
+      gap: 0.5rem;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      border-bottom: 1px solid #ddd;
+      padding-bottom: 0.5rem;
+      flex-shrink: 0;
+    }
+    h1 { font-size: 1.25rem; font-weight: 600; }
+    nav a {
+      color: #444;
+      text-decoration: none;
+      margin-left: 1rem;
+      font-size: 0.85rem;
+    }
+    nav a:hover { color: #000; text-decoration: underline; }
+
+    .layout {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      gap: 1.5rem;
+    }
+
+    /* --- Left sidebar --- */
+    .sidebar {
+      width: 280px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      overflow-y: auto;
+      padding-right: 1rem;
+      border-right: 1px solid #eee;
+    }
+    .article-title {
+      font-size: 0.95rem;
+      font-weight: 600;
+      line-height: 1.45;
+    }
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.75rem;
+      color: #777;
+    }
+    .feed-tag {
+      font-size: 0.65rem;
+      padding: 0.1rem 0.4rem;
+      border-radius: 2px;
+      text-decoration: none;
+    }
+    .feed-tag:hover { opacity: 0.8; }
+    .actions {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+    .btn {
+      font-size: 0.75rem;
+      padding: 0.3rem 0.7rem;
+      border: 1px solid #ccc;
+      background: none;
+      cursor: pointer;
+      color: #333;
+      text-decoration: none;
+      display: inline-block;
+    }
+    .btn:hover { border-color: #888; }
+    .btn.primary { background: #1a1a1a; color: #fafafa; border-color: #1a1a1a; }
+    .btn.primary:hover { background: #333; }
+    .save-btn {
+      font-size: 0.75rem;
+      padding: 0.3rem 0.7rem;
+      border: 1px solid #ccc;
+      background: none;
+      cursor: pointer;
+      color: #333;
+    }
+    .save-btn:hover { border-color: #888; }
+    .save-btn.saved { background: #1a1a1a; color: #fafafa; border-color: #1a1a1a; }
+
+    /* --- Reader content --- */
+    .reader {
+      flex: 1;
+      min-width: 0;
+      overflow-y: auto;
+    }
+    .reader-inner {
+      max-width: 680px;
+      padding-bottom: 3rem;
+    }
+    .reader-inner p {
+      font-size: 0.9rem;
+      line-height: 1.7;
+      margin-bottom: 0.9rem;
+      color: #222;
+    }
+    .reader-inner h1, .reader-inner h2, .reader-inner h3,
+    .reader-inner h4, .reader-inner h5, .reader-inner h6 {
+      font-weight: 600;
+      line-height: 1.3;
+      margin: 1.4rem 0 0.5rem;
+    }
+    .reader-inner h1 { font-size: 1.15rem; }
+    .reader-inner h2 { font-size: 1.05rem; }
+    .reader-inner h3 { font-size: 0.95rem; }
+    .reader-inner h4, .reader-inner h5, .reader-inner h6 { font-size: 0.9rem; }
+    .reader-inner a { color: #1a1a1a; }
+    .reader-inner ul, .reader-inner ol {
+      margin: 0.5rem 0 0.9rem 1.4rem;
+      font-size: 0.9rem;
+      line-height: 1.65;
+    }
+    .reader-inner li { margin-bottom: 0.2rem; }
+    .reader-inner blockquote {
+      border-left: 3px solid #ddd;
+      padding-left: 0.8rem;
+      color: #555;
+      margin: 0.8rem 0;
+      font-size: 0.9rem;
+    }
+    .reader-inner pre, .reader-inner code {
+      font-family: "SFMono-Regular", Consolas, monospace;
+      font-size: 0.8rem;
+      background: #f0f0f0;
+    }
+    .reader-inner pre {
+      padding: 0.75rem 1rem;
+      overflow-x: auto;
+      margin: 0.8rem 0;
+    }
+    .reader-inner code { padding: 0.1rem 0.3rem; }
+    .reader-inner pre code { background: none; padding: 0; }
+    .reader-inner table {
+      border-collapse: collapse;
+      font-size: 0.85rem;
+      margin: 0.8rem 0;
+      width: 100%;
+    }
+    .reader-inner th, .reader-inner td {
+      border: 1px solid #ddd;
+      padding: 0.35rem 0.6rem;
+      text-align: left;
+    }
+    .reader-inner th { background: #f5f5f5; font-weight: 600; }
+    .reader-inner img { max-width: 100%; height: auto; margin: 0.5rem 0; }
+
+    .loading { font-size: 0.8rem; color: #999; }
+  </style>
+</head>
+<body>
+  {% include "header.html" %}
+
+  <div class="layout">
+    <div class="sidebar">
+      {% if article %}
+        <div class="article-title">{{ article.title }}</div>
+
+        <div class="meta">
+          {% if article.feed_title and article.feed_title != 'Saved' %}
+          <a href="/feed/{{ article.fid }}" class="feed-tag"
+             style="background: {{ article.color_bg }}; color: {{ article.color_text }};">{{ article.feed_title }}</a>
+          {% endif %}
+          {% if article.date_str %}<span>{{ article.date_str }}</span>{% endif %}
+        </div>
+
+        <div class="actions">
+          <a class="btn primary" href="{{ link }}" target="_blank" rel="noopener">Open ↗</a>
+          {% with saved=article.saved, link=article.link %}
+          {% include "save_button.html" %}
+          {% endwith %}
+        </div>
+      {% else %}
+        <div style="font-size:0.85rem; color:#999;">
+          Not in database.<br><br>
+          <a class="btn primary" href="{{ link }}" target="_blank" rel="noopener">Open ↗</a>
+        </div>
+      {% endif %}
+    </div>
+
+    <div class="reader">
+      <div class="reader-inner"
+           hx-get="/article/content?link={{ link | urlencode }}"
+           hx-trigger="load"
+           hx-swap="innerHTML">
+        <p class="loading">Loading article…</p>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
