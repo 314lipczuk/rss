@@ -1,12 +1,16 @@
 import json
+import os
+import re
+import subprocess
 import threading
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 
 import feedparser
 import httpx
 from urllib.parse import quote_plus
-from flask import Flask, render_template, request, redirect, url_for
+from flask import Flask, render_template, request, redirect, url_for, send_file
 
 import db
 from scrapers import get_scraper, get_default_config, SCRAPER_REGISTRY
@@ -143,13 +147,86 @@ def refresh_all(force=False):
         print(f"LLM scoring error: {e}")
 
 
+def _safe_filename(title):
+    name = re.sub(r'[^\w\s-]', '', title).strip()
+    name = re.sub(r'[\s]+', '_', name)
+    return name[:120] if name else "untitled"
+
+
+def _run_tts_batch():
+    output_dir = Path(db.get_setting("tts_output_dir", "data/tts_audio"))
+    if not output_dir.is_absolute():
+        output_dir = Path(__file__).parent / output_dir
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    jobs = db.get_pending_tts_jobs()
+    if not jobs:
+        return
+    print(f"TTS batch: processing {len(jobs)} job(s)")
+
+    for job in jobs:
+        db.update_tts_job_status(job["id"], "processing")
+        try:
+            text = extract_article_text(job["article_link"])
+            if not text:
+                db.update_tts_job_status(job["id"], "failed", error_message="Could not extract article text")
+                continue
+
+            safe_name = _safe_filename(job["article_title"])
+            wav_path = str(output_dir / f"{safe_name}_{job['id']}.wav")
+            mp3_path = str(output_dir / f"{safe_name}_{job['id']}.mp3")
+
+            result = subprocess.run(
+                ["q3-tts", text, "-o", wav_path],
+                capture_output=True, text=True, timeout=600,
+            )
+            if result.returncode != 0:
+                db.update_tts_job_status(job["id"], "failed", error_message=f"q3-tts error: {result.stderr[:500]}")
+                continue
+
+            result = subprocess.run(
+                ["ffmpeg", "-y", "-i", wav_path, "-codec:a", "libmp3lame", "-qscale:a", "2", mp3_path],
+                capture_output=True, text=True, timeout=120,
+            )
+            if result.returncode != 0:
+                # ffmpeg failed, keep the wav
+                db.update_tts_job_status(job["id"], "done", output_path=wav_path)
+                print(f"TTS: ffmpeg failed for job {job['id']}, kept WAV")
+                continue
+
+            # remove intermediate wav
+            try:
+                os.remove(wav_path)
+            except OSError:
+                pass
+
+            db.update_tts_job_status(job["id"], "done", output_path=mp3_path)
+            print(f"TTS: completed job {job['id']} -> {mp3_path}")
+
+        except subprocess.TimeoutExpired:
+            db.update_tts_job_status(job["id"], "failed", error_message="TTS generation timed out")
+        except Exception as e:
+            db.update_tts_job_status(job["id"], "failed", error_message=str(e)[:500])
+
+
 def _refresh_loop():
+    tts_ran_date = None
     while True:
         try:
             refresh_all()
             print("Background refresh complete.")
         except Exception as e:
             print(f"Background refresh error: {e}")
+
+        now = datetime.now()
+        batch_hour = int(db.get_setting("tts_batch_hour", "1"))
+        if now.hour == batch_hour and tts_ran_date != now.date():
+            try:
+                _run_tts_batch()
+                tts_ran_date = now.date()
+            except Exception as e:
+                print(f"TTS batch error: {e}")
+
         time.sleep(3600)
 
 
@@ -170,8 +247,9 @@ def article_page():
     if not link:
         return redirect(url_for("index"))
     article = db.get_article_by_link(link)
+    tts_job = db.get_tts_job_by_link(link)
     ctx = common_context()
-    return render_template("article.html", article=article, link=link, **ctx)
+    return render_template("article.html", article=article, link=link, tts_job=tts_job, **ctx)
 
 
 @app.route("/article/content")
@@ -197,6 +275,20 @@ def article_content():
             f'<a href="{link}" target="_blank" rel="noopener">Open in new tab ↗</a></p>'
         )
     return content
+
+
+def extract_article_text(url):
+    import trafilatura
+    downloaded = trafilatura.fetch_url(url)
+    if not downloaded:
+        return None
+    return trafilatura.extract(
+        downloaded,
+        include_comments=False,
+        include_tables=True,
+        output_format="txt",
+        favor_recall=True,
+    )
 
 
 @app.route("/")
@@ -516,6 +608,74 @@ def undismiss():
     article_id = int(request.form["article_id"])
     db.undismiss_article(article_id)
     return render_template("dismiss_button.html", article_id=article_id, dismissed=False)
+
+
+# --- tts routes ---
+
+@app.route("/tts/queue", methods=["POST"])
+def tts_queue():
+    link = request.form.get("link", "")
+    title = request.form.get("title", "")
+    if link:
+        db.create_tts_job(link, title)
+    tts_job = db.get_tts_job_by_link(link)
+    return render_template("tts_button.html", tts_job=tts_job, link=link)
+
+
+@app.route("/tts/retry", methods=["POST"])
+def tts_retry():
+    link = request.form.get("link", "")
+    if link:
+        db.reset_tts_job(link)
+    tts_job = db.get_tts_job_by_link(link)
+    return render_template("tts_button.html", tts_job=tts_job, link=link)
+
+
+@app.route("/tts/status")
+def tts_status():
+    link = request.args.get("link", "")
+    tts_job = db.get_tts_job_by_link(link)
+    return render_template("tts_button.html", tts_job=tts_job, link=link)
+
+
+@app.route("/tts/jobs")
+def tts_jobs():
+    jobs = db.get_all_tts_jobs()
+    output_dir = db.get_setting("tts_output_dir", "data/tts_audio")
+    batch_hour = db.get_setting("tts_batch_hour", "1")
+    ctx = common_context()
+    return render_template("tts_jobs.html", jobs=jobs, output_dir=output_dir, batch_hour=batch_hour, **ctx)
+
+
+@app.route("/tts/settings", methods=["POST"])
+def tts_settings():
+    output_dir = request.form.get("output_dir", "").strip()
+    batch_hour = request.form.get("batch_hour", "").strip()
+    if output_dir:
+        db.set_setting("tts_output_dir", output_dir)
+    if batch_hour:
+        db.set_setting("tts_batch_hour", batch_hour)
+    return redirect(url_for("tts_jobs"))
+
+
+@app.route("/tts/audio/<int:job_id>")
+def tts_audio(job_id):
+    conn = db.get_db()
+    row = conn.execute("SELECT * FROM tts_jobs WHERE id = ?", (job_id,)).fetchone()
+    conn.close()
+    if not row or row["status"] != "done" or not row["output_path"]:
+        return "Not found", 404
+    path = row["output_path"]
+    if not os.path.isfile(path):
+        return "File not found", 404
+    mime = "audio/mpeg" if path.endswith(".mp3") else "audio/wav"
+    return send_file(path, mimetype=mime)
+
+
+@app.route("/tts/run-batch", methods=["POST"])
+def tts_run_batch():
+    _run_tts_batch()
+    return redirect(url_for("tts_jobs"))
 
 
 with app.app_context():

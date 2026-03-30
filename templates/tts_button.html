@@ -1,0 +1,29 @@
+{% if tts_job is none or tts_job is undefined %}
+<form hx-post="/tts/queue" hx-swap="outerHTML">
+  <input type="hidden" name="link" value="{{ link }}">
+  <input type="hidden" name="title" value="{{ article.title if article else '' }}">
+  <button class="btn" type="submit">Generate Audio</button>
+</form>
+{% elif tts_job.status == 'pending' %}
+<div hx-get="/tts/status?link={{ link | urlencode }}" hx-trigger="every 30s" hx-swap="outerHTML">
+  <button class="btn" disabled style="opacity:0.6;">Queued</button>
+</div>
+{% elif tts_job.status == 'processing' %}
+<div hx-get="/tts/status?link={{ link | urlencode }}" hx-trigger="every 10s" hx-swap="outerHTML">
+  <button class="btn" disabled style="opacity:0.6;">Processing...</button>
+</div>
+{% elif tts_job.status == 'done' %}
+<div>
+  <audio controls preload="none" style="height:28px; vertical-align:middle;">
+    <source src="/tts/audio/{{ tts_job.id }}" type="audio/mpeg">
+  </audio>
+</div>
+{% elif tts_job.status == 'failed' %}
+<div>
+  <form hx-post="/tts/retry" hx-swap="outerHTML" style="display:inline;">
+    <input type="hidden" name="link" value="{{ link }}">
+    <button class="btn" type="submit" title="{{ tts_job.error_message }}">Retry</button>
+  </form>
+  <span style="font-size:0.7rem; color:#c00;">Failed</span>
+</div>
+{% endif %}

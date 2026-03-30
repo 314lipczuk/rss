@@ -72,6 +72,18 @@ def init_db():
             key TEXT PRIMARY KEY,
             value TEXT NOT NULL DEFAULT ''
         );
+        CREATE TABLE IF NOT EXISTS tts_jobs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            article_link TEXT NOT NULL,
+            article_title TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'pending',
+            error_message TEXT NOT NULL DEFAULT '',
+            output_path TEXT NOT NULL DEFAULT '',
+            created_at REAL NOT NULL,
+            updated_at REAL NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_tts_jobs_status ON tts_jobs(status);
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_tts_jobs_link ON tts_jobs(article_link);
     """)
     # migrations
     cols = [r[1] for r in conn.execute("PRAGMA table_info(feeds)").fetchall()]
@@ -616,6 +628,74 @@ def set_setting(key, value):
     conn.execute(
         "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
         (key, value),
+    )
+    conn.commit()
+    conn.close()
+
+
+# --- tts jobs ---
+
+def create_tts_job(link, title=""):
+    conn = get_db()
+    now = time.time()
+    try:
+        cur = conn.execute(
+            "INSERT OR IGNORE INTO tts_jobs (article_link, article_title, created_at, updated_at) VALUES (?, ?, ?, ?)",
+            (link, title, now, now),
+        )
+        conn.commit()
+        if cur.rowcount == 0:
+            row = conn.execute("SELECT * FROM tts_jobs WHERE article_link = ?", (link,)).fetchone()
+            conn.close()
+            return dict(row) if row else None
+        row = conn.execute("SELECT * FROM tts_jobs WHERE id = ?", (cur.lastrowid,)).fetchone()
+        conn.close()
+        return dict(row) if row else None
+    except Exception:
+        conn.close()
+        return None
+
+
+def get_tts_job_by_link(link):
+    conn = get_db()
+    row = conn.execute("SELECT * FROM tts_jobs WHERE article_link = ?", (link,)).fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
+def get_pending_tts_jobs():
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT * FROM tts_jobs WHERE status = 'pending' ORDER BY created_at"
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def update_tts_job_status(job_id, status, output_path="", error_message=""):
+    conn = get_db()
+    conn.execute(
+        "UPDATE tts_jobs SET status = ?, output_path = ?, error_message = ?, updated_at = ? WHERE id = ?",
+        (status, output_path, error_message, time.time(), job_id),
+    )
+    conn.commit()
+    conn.close()
+
+
+def get_all_tts_jobs(limit=50):
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT * FROM tts_jobs ORDER BY created_at DESC LIMIT ?", (limit,)
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def reset_tts_job(link):
+    conn = get_db()
+    conn.execute(
+        "UPDATE tts_jobs SET status = 'pending', error_message = '', updated_at = ? WHERE article_link = ?",
+        (time.time(), link),
     )
     conn.commit()
     conn.close()
