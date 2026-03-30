@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TTS Jobs - RSS Reader</title>
+  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      height: 100%;
+      font-family: -apple-system, "Helvetica Neue", Arial, sans-serif;
+      color: #1a1a1a;
+      background: #fafafa;
+    }
+    body {
+      display: flex;
+      flex-direction: column;
+      padding: 0.75rem;
+      gap: 0.5rem;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      border-bottom: 1px solid #ddd;
+      padding-bottom: 0.5rem;
+      flex-shrink: 0;
+    }
+    h1 { font-size: 1.25rem; font-weight: 600; }
+    nav a {
+      color: #444;
+      text-decoration: none;
+      margin-left: 1rem;
+      font-size: 0.85rem;
+    }
+    nav a:hover { color: #000; text-decoration: underline; }
+
+    .content { flex: 1; overflow-y: auto; max-width: 800px; }
+    h2 { font-size: 1rem; font-weight: 600; margin: 1rem 0 0.5rem; }
+
+    .settings-form {
+      display: flex;
+      gap: 0.75rem;
+      align-items: flex-end;
+      margin-bottom: 1.5rem;
+      flex-wrap: wrap;
+    }
+    .settings-form label {
+      font-size: 0.75rem;
+      color: #666;
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+    }
+    .settings-form input {
+      font-size: 0.8rem;
+      padding: 0.3rem 0.5rem;
+      border: 1px solid #ccc;
+    }
+    .settings-form input[name="output_dir"] { width: 300px; }
+    .settings-form input[name="batch_hour"] { width: 60px; }
+
+    .btn {
+      font-size: 0.75rem;
+      padding: 0.3rem 0.7rem;
+      border: 1px solid #ccc;
+      background: none;
+      cursor: pointer;
+      color: #333;
+      text-decoration: none;
+      display: inline-block;
+    }
+    .btn:hover { border-color: #888; }
+    .btn.primary { background: #1a1a1a; color: #fafafa; border-color: #1a1a1a; }
+
+    table {
+      border-collapse: collapse;
+      font-size: 0.8rem;
+      width: 100%;
+      margin-top: 0.5rem;
+    }
+    th, td {
+      border: 1px solid #eee;
+      padding: 0.35rem 0.6rem;
+      text-align: left;
+    }
+    th { background: #f5f5f5; font-weight: 600; font-size: 0.75rem; }
+    td a { color: #1a1a1a; }
+
+    .status-pending { color: #888; }
+    .status-processing { color: #b68a00; }
+    .status-done { color: #2a7d2a; }
+    .status-failed { color: #c00; }
+  </style>
+</head>
+<body>
+  {% include "header.html" %}
+
+  <div class="content">
+    <h2>Settings</h2>
+    <form class="settings-form" method="post" action="/tts/settings">
+      <label>
+        Output directory
+        <input type="text" name="output_dir" value="{{ output_dir }}">
+      </label>
+      <label>
+        Batch hour (0-23)
+        <input type="number" name="batch_hour" min="0" max="23" value="{{ batch_hour }}">
+      </label>
+      <button class="btn" type="submit">Save</button>
+    </form>
+
+    <div style="display:flex; align-items:baseline; gap:1rem;">
+      <h2>Jobs</h2>
+      <form method="post" action="/tts/run-batch" style="display:inline;">
+        <button class="btn" type="submit">Run batch now</button>
+      </form>
+    </div>
+
+    {% if jobs %}
+    <table>
+      <thead>
+        <tr>
+          <th>Title</th>
+          <th>Status</th>
+          <th>Created</th>
+          <th>Audio</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for job in jobs %}
+        <tr>
+          <td><a href="/article?link={{ job.article_link | urlencode }}">{{ job.article_title or job.article_link[:60] }}</a></td>
+          <td class="status-{{ job.status }}">{{ job.status }}</td>
+          <td>{{ job.created_at | timestamp_fmt }}</td>
+          <td>
+            {% if job.status == 'done' %}
+              <audio controls preload="none" style="height:24px;">
+                <source src="/tts/audio/{{ job.id }}" type="audio/mpeg">
+              </audio>
+            {% elif job.status == 'failed' %}
+              <span title="{{ job.error_message }}" style="cursor:help;">hover for error</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p style="font-size:0.85rem; color:#999; margin-top:0.5rem;">No TTS jobs yet. Use the "Generate Audio" button on any article page.</p>
+    {% endif %}
+  </div>
+</body>
+</html>
