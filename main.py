@@ -1,3 +1,4 @@
+import json
 import threading
 import time
 from datetime import datetime, timezone
@@ -8,6 +9,8 @@ from urllib.parse import quote_plus
 from flask import Flask, render_template, request, redirect, url_for
 
 import db
+from scrapers import get_scraper, get_default_config, SCRAPER_REGISTRY
+from scoring import get_scorer
 
 app = Flask(__name__)
 app.jinja_env.filters["urlencode"] = quote_plus
@@ -90,10 +93,54 @@ def fetch_feed(feed_id, force=False):
         print(f"Error fetching {url}: {e}")
 
 
+def fetch_scraper_feed(feed_id, force=False):
+    if not force and not db.scraper_feed_needs_refresh(feed_id):
+        return
+    feed_row = db.get_feed(feed_id)
+    if not feed_row:
+        return
+    sc = db.get_scraper_config(feed_id)
+    if not sc:
+        return
+    try:
+        scraper = get_scraper(sc["scraper_type"])
+        ads = scraper.fetch(feed_row["url"], sc["config"])
+        db.upsert_job_articles(feed_id, ads, keywords=sc["keywords"])
+        db.set_last_fetched(feed_id)
+        if not feed_row["title"]:
+            db.update_feed_title(feed_id, f"{sc['scraper_type'].upper()} Jobs")
+    except Exception as e:
+        print(f"Error scraping {feed_row['url']}: {e}")
+
+
+def score_pending_jobs():
+    """Run LLM scoring on unscored job articles."""
+    scorer_type = db.get_setting("scorer_type", "keyword_only")
+    user_profile = db.get_setting("user_profile", "")
+    if not user_profile:
+        return
+    try:
+        scorer = get_scorer(scorer_type)
+    except ValueError:
+        return
+    unscored = db.get_unscored_articles()
+    for article in unscored:
+        description = scorer.extract_description(article["link"])
+        score, summary = scorer.score(article["title"], description, user_profile)
+        db.update_article_score(article["id"], score, summary)
+
+
 def refresh_all(force=False):
     for feed in db.get_all_feeds():
-        fetch_feed(feed["id"], force=force)
+        if feed.get("feed_type") == "scraper":
+            fetch_scraper_feed(feed["id"], force=force)
+        else:
+            fetch_feed(feed["id"], force=force)
     db.cleanup_old()
+    try:
+        score_pending_jobs()
+    except Exception as e:
+        print(f"LLM scoring error: {e}")
 
 
 def _refresh_loop():
@@ -249,8 +296,11 @@ def feed_page(feed_id):
     feed = db.get_feed(feed_id)
     if not feed:
         return "Feed not found", 404
+    scraper_config = None
+    if feed.get("feed_type") == "scraper":
+        scraper_config = db.get_scraper_config(feed_id)
     ctx = common_context()
-    return render_template("feed_page.html", feed=feed, **ctx)
+    return render_template("feed_page.html", feed=feed, scraper_config=scraper_config, **ctx)
 
 
 @app.route("/feed/<int:feed_id>/articles")
@@ -263,7 +313,11 @@ def feed_articles(feed_id):
 
 @app.route("/feed/<int:feed_id>/refresh", methods=["POST"])
 def feed_refresh(feed_id):
-    fetch_feed(feed_id, force=True)
+    feed = db.get_feed(feed_id)
+    if feed and feed.get("feed_type") == "scraper":
+        fetch_scraper_feed(feed_id, force=True)
+    else:
+        fetch_feed(feed_id, force=True)
     sort_by = request.args.get("sort", "newest")
     articles = db.get_articles(feed_id=feed_id, sort_by=sort_by)
     ctx = common_context()
@@ -326,7 +380,10 @@ def group_refresh(group_id):
     group_ids = db.get_descendant_group_ids(group_id)
     for feed in db.get_all_feeds():
         if feed.get("group_id") in group_ids:
-            fetch_feed(feed["id"], force=True)
+            if feed.get("feed_type") == "scraper":
+                fetch_scraper_feed(feed["id"], force=True)
+            else:
+                fetch_feed(feed["id"], force=True)
     sort_by = request.args.get("sort", "newest")
     articles = db.get_articles(group_id=group_id, sort_by=sort_by)
     ctx = common_context()
@@ -363,6 +420,102 @@ def group_create():
 def group_delete(group_id):
     db.delete_group(group_id)
     return redirect(url_for("index"))
+
+
+# --- job feed routes ---
+
+@app.route("/job-feed/new")
+def job_feed_new():
+    ctx = common_context()
+    scraper_types = list(SCRAPER_REGISTRY.keys())
+    return render_template("job_feed_new.html", scraper_types=scraper_types, **ctx)
+
+
+@app.route("/job-feed/create", methods=["POST"])
+def job_feed_create():
+    url = request.form.get("url", "").strip()
+    scraper_type = request.form.get("scraper_type", "generic")
+    title = request.form.get("title", "").strip() or f"{scraper_type.upper()} Jobs"
+    keywords = request.form.get("keywords", "").strip()
+    priority = int(request.form.get("priority", 5))
+    group_val = request.form.get("group_id", "")
+    group_id = int(group_val) if group_val else None
+
+    config = get_default_config(scraper_type)
+    # merge any custom config from the form
+    custom_config = request.form.get("config_json", "").strip()
+    if custom_config:
+        try:
+            config.update(json.loads(custom_config))
+        except json.JSONDecodeError:
+            pass
+
+    feed_id = db.create_scraper_feed(
+        url=url, title=title, scraper_type=scraper_type,
+        config=config, keywords=keywords, priority=priority, group_id=group_id,
+    )
+    fetch_scraper_feed(feed_id, force=True)
+    return redirect(url_for("feed_page", feed_id=feed_id))
+
+
+@app.route("/job-feed/<int:feed_id>/config", methods=["POST"])
+def job_feed_config(feed_id):
+    keywords = request.form.get("keywords", "").strip()
+    db.update_scraper_keywords(feed_id, keywords)
+    # also update standard feed config
+    group_val = request.form.get("group_id", "")
+    if group_val == "":
+        db.update_feed_config(
+            feed_id,
+            title=request.form.get("title"),
+            priority=int(request.form["priority"]) if request.form.get("priority") else None,
+            color_text=request.form.get("color_text"),
+            color_bg=request.form.get("color_bg"),
+            clear_group=True,
+        )
+    else:
+        db.update_feed_config(
+            feed_id,
+            title=request.form.get("title"),
+            priority=int(request.form["priority"]) if request.form.get("priority") else None,
+            color_text=request.form.get("color_text"),
+            color_bg=request.form.get("color_bg"),
+            group_id=int(group_val),
+        )
+    # re-score articles with new keywords if keywords changed
+    if keywords:
+        sc = db.get_scraper_config(feed_id)
+        if sc:
+            articles = db.get_articles(feed_id=feed_id, include_dismissed=True)
+            conn = db.get_db()
+            for a in articles:
+                score = db.compute_keyword_score(a["title"], keywords)
+                conn.execute(
+                    """INSERT INTO article_scores (article_id, keyword_score)
+                       VALUES (?, ?)
+                       ON CONFLICT(article_id) DO UPDATE SET keyword_score = excluded.keyword_score""",
+                    (a["id"], score),
+                )
+            conn.commit()
+            conn.close()
+    feed = db.get_feed(feed_id)
+    scraper_config = db.get_scraper_config(feed_id)
+    ctx = common_context()
+    return render_template("feed_config.html", feed=feed, scraper_config=scraper_config, **ctx)
+
+
+@app.route("/dismiss", methods=["POST"])
+def dismiss():
+    article_id = int(request.form["article_id"])
+    db.dismiss_article(article_id)
+    return render_template("dismiss_button.html", article_id=article_id, dismissed=True)
+
+
+@app.route("/undismiss", methods=["POST"])
+def undismiss():
+    article_id = int(request.form["article_id"])
+    db.undismiss_article(article_id)
+    return render_template("dismiss_button.html", article_id=article_id, dismissed=False)
 
 
 with app.app_context():

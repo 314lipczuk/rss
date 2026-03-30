@@ -1,0 +1,11 @@
+{% if dismissed %}
+<form hx-post="/undismiss" hx-swap="outerHTML">
+  <input type="hidden" name="article_id" value="{{ article_id }}">
+  <button class="save-btn saved" type="submit" style="background:#999; border-color:#999;">dismissed</button>
+</form>
+{% else %}
+<form hx-post="/dismiss" hx-swap="outerHTML">
+  <input type="hidden" name="article_id" value="{{ article_id }}">
+  <button class="save-btn" type="submit">dismiss</button>
+</form>
+{% endif %}

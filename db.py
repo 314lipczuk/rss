@@ -1,3 +1,4 @@
+import json
 import sqlite3
 import time
 from pathlib import Path
@@ -5,6 +6,7 @@ from pathlib import Path
 DB_PATH = Path(__file__).parent / "data" / "rss.db"
 CACHE_MAX_AGE = 3600  # 1 hour
 UNSAVED_TTL = 7 * 24 * 3600  # 1 week
+SCRAPER_CACHE_MAX_AGE = 14400  # 4 hours
 
 DB_PATH.parent.mkdir(exist_ok=True)
 
@@ -51,11 +53,33 @@ def init_db():
         CREATE UNIQUE INDEX IF NOT EXISTS idx_articles_link ON articles(link);
         CREATE INDEX IF NOT EXISTS idx_articles_feed ON articles(feed_id);
         CREATE INDEX IF NOT EXISTS idx_articles_saved ON articles(saved);
+        CREATE TABLE IF NOT EXISTS scraper_configs (
+            feed_id INTEGER PRIMARY KEY REFERENCES feeds(id) ON DELETE CASCADE,
+            scraper_type TEXT NOT NULL,
+            config_json TEXT NOT NULL DEFAULT '{}',
+            keywords TEXT NOT NULL DEFAULT '',
+            refresh_interval INTEGER NOT NULL DEFAULT 14400
+        );
+        CREATE TABLE IF NOT EXISTS article_scores (
+            article_id INTEGER PRIMARY KEY REFERENCES articles(id) ON DELETE CASCADE,
+            keyword_score REAL NOT NULL DEFAULT 0.0,
+            llm_score REAL NOT NULL DEFAULT -1.0,
+            llm_summary TEXT NOT NULL DEFAULT '',
+            dismissed INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_article_scores_dismissed ON article_scores(dismissed);
+        CREATE TABLE IF NOT EXISTS settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL DEFAULT ''
+        );
     """)
     # migrations
     cols = [r[1] for r in conn.execute("PRAGMA table_info(feeds)").fetchall()]
     if "group_id" not in cols:
         conn.execute("ALTER TABLE feeds ADD COLUMN group_id INTEGER REFERENCES groups(id) ON DELETE SET NULL")
+        conn.commit()
+    if "feed_type" not in cols:
+        conn.execute("ALTER TABLE feeds ADD COLUMN feed_type TEXT NOT NULL DEFAULT 'rss'")
         conn.commit()
     # ensure a special "Manual" feed exists for manually saved links
     row = conn.execute("SELECT id FROM feeds WHERE url = '__manual__'").fetchone()
@@ -322,14 +346,20 @@ def upsert_articles(feed_id, articles):
     conn.close()
 
 
-def get_articles(feed_id=None, group_id=None, saved_only=False, sort_by="newest"):
+def get_articles(feed_id=None, group_id=None, saved_only=False, sort_by="newest",
+                  include_dismissed=False):
     conn = get_db()
     query = """
         SELECT a.*, f.title as feed_title, f.url as feed_url,
                f.priority, f.color_text, f.color_bg, f.id as fid,
-               f.group_id
+               f.group_id, f.feed_type,
+               COALESCE(s.keyword_score, 0) as keyword_score,
+               COALESCE(s.llm_score, -1) as llm_score,
+               COALESCE(s.llm_summary, '') as llm_summary,
+               COALESCE(s.dismissed, 0) as dismissed
         FROM articles a
         JOIN feeds f ON a.feed_id = f.id
+        LEFT JOIN article_scores s ON a.id = s.article_id
     """
     conditions = []
     params = []
@@ -343,6 +373,8 @@ def get_articles(feed_id=None, group_id=None, saved_only=False, sort_by="newest"
         params.extend(group_ids)
     if saved_only:
         conditions.append("a.saved = 1")
+    if not include_dismissed:
+        conditions.append("(s.dismissed IS NULL OR s.dismissed = 0)")
     if conditions:
         query += " WHERE " + " AND ".join(conditions)
 
@@ -357,6 +389,8 @@ def get_articles(feed_id=None, group_id=None, saved_only=False, sort_by="newest"
         query += f" ORDER BY f.title, {date_desc}, a.timestamp DESC, a.title ASC"
     elif sort_by == "priority":
         query += f" ORDER BY {default_order}"
+    elif sort_by == "relevance":
+        query += " ORDER BY COALESCE(s.keyword_score, 0) DESC, COALESCE(s.llm_score, -1) DESC, a.timestamp DESC"
 
     rows = conn.execute(query, params).fetchall()
     conn.close()
@@ -368,9 +402,14 @@ def get_article_by_link(link):
     row = conn.execute(
         """SELECT a.*, f.title as feed_title, f.url as feed_url,
                   f.priority, f.color_text, f.color_bg, f.id as fid,
-                  f.group_id
+                  f.group_id, f.feed_type,
+                  COALESCE(s.keyword_score, 0) as keyword_score,
+                  COALESCE(s.llm_score, -1) as llm_score,
+                  COALESCE(s.llm_summary, '') as llm_summary,
+                  COALESCE(s.dismissed, 0) as dismissed
            FROM articles a
            JOIN feeds f ON a.feed_id = f.id
+           LEFT JOIN article_scores s ON a.id = s.article_id
            WHERE a.link = ?""",
         (link,),
     ).fetchone()
@@ -406,6 +445,177 @@ def cleanup_old():
     cutoff = time.time() - UNSAVED_TTL
     conn.execute(
         "DELETE FROM articles WHERE saved = 0 AND created_at < ?", (cutoff,)
+    )
+    conn.commit()
+    conn.close()
+
+
+# --- scraper configs ---
+
+def get_scraper_config(feed_id):
+    conn = get_db()
+    row = conn.execute("SELECT * FROM scraper_configs WHERE feed_id = ?", (feed_id,)).fetchone()
+    conn.close()
+    if not row:
+        return None
+    d = dict(row)
+    d["config"] = json.loads(d["config_json"])
+    return d
+
+
+def save_scraper_config(feed_id, scraper_type, config=None, keywords="", refresh_interval=14400):
+    conn = get_db()
+    config_json = json.dumps(config or {})
+    conn.execute(
+        """INSERT INTO scraper_configs (feed_id, scraper_type, config_json, keywords, refresh_interval)
+           VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(feed_id) DO UPDATE SET
+               scraper_type = excluded.scraper_type,
+               config_json = excluded.config_json,
+               keywords = excluded.keywords,
+               refresh_interval = excluded.refresh_interval
+        """,
+        (feed_id, scraper_type, config_json, keywords, refresh_interval),
+    )
+    conn.commit()
+    conn.close()
+
+
+def update_scraper_keywords(feed_id, keywords):
+    conn = get_db()
+    conn.execute("UPDATE scraper_configs SET keywords = ? WHERE feed_id = ?", (keywords, feed_id))
+    conn.commit()
+    conn.close()
+
+
+def scraper_feed_needs_refresh(feed_id):
+    conn = get_db()
+    feed = conn.execute("SELECT last_fetched FROM feeds WHERE id = ?", (feed_id,)).fetchone()
+    sc = conn.execute("SELECT refresh_interval FROM scraper_configs WHERE feed_id = ?", (feed_id,)).fetchone()
+    conn.close()
+    if not feed:
+        return True
+    interval = sc["refresh_interval"] if sc else SCRAPER_CACHE_MAX_AGE
+    return (time.time() - feed["last_fetched"]) > interval
+
+
+def create_scraper_feed(url, title, scraper_type, config=None, keywords="", priority=5, group_id=None):
+    """Create a new scraper-type feed with its config. Returns feed_id."""
+    conn = get_db()
+    cur = conn.execute(
+        "INSERT INTO feeds (url, title, priority, group_id, feed_type) VALUES (?, ?, ?, ?, 'scraper')",
+        (url, title, priority, group_id),
+    )
+    feed_id = cur.lastrowid
+    conn.commit()
+    conn.close()
+    save_scraper_config(feed_id, scraper_type, config=config, keywords=keywords)
+    return feed_id
+
+
+# --- article scores ---
+
+def compute_keyword_score(title, keywords):
+    if not keywords or not keywords.strip():
+        return 0.0
+    kws = [k.strip().lower() for k in keywords.split(",") if k.strip()]
+    if not kws:
+        return 0.0
+    title_lower = title.lower()
+    matches = sum(1 for kw in kws if kw in title_lower)
+    return matches / len(kws)
+
+
+def upsert_job_articles(feed_id, ads, keywords=""):
+    """Upsert scraped job ads as articles and create/update their keyword scores."""
+    conn = get_db()
+    now = time.time()
+    for ad in ads:
+        if not ad.link:
+            continue
+        conn.execute(
+            """INSERT INTO articles (feed_id, title, link, timestamp, date_str, created_at)
+               VALUES (?, ?, ?, ?, '', ?)
+               ON CONFLICT(link) DO UPDATE SET
+                   title = excluded.title,
+                   timestamp = excluded.timestamp
+            """,
+            (feed_id, ad.title, ad.link, now, now),
+        )
+        row = conn.execute("SELECT id FROM articles WHERE link = ?", (ad.link,)).fetchone()
+        if row:
+            score = compute_keyword_score(ad.title, keywords)
+            conn.execute(
+                """INSERT INTO article_scores (article_id, keyword_score)
+                   VALUES (?, ?)
+                   ON CONFLICT(article_id) DO UPDATE SET keyword_score = excluded.keyword_score
+                """,
+                (row["id"], score),
+            )
+    conn.commit()
+    conn.close()
+
+
+def dismiss_article(article_id):
+    conn = get_db()
+    conn.execute(
+        """INSERT INTO article_scores (article_id, dismissed) VALUES (?, 1)
+           ON CONFLICT(article_id) DO UPDATE SET dismissed = 1""",
+        (article_id,),
+    )
+    conn.commit()
+    conn.close()
+
+
+def undismiss_article(article_id):
+    conn = get_db()
+    conn.execute("UPDATE article_scores SET dismissed = 0 WHERE article_id = ?", (article_id,))
+    conn.commit()
+    conn.close()
+
+
+def get_unscored_articles(feed_id=None):
+    """Get articles with llm_score = -1 (not yet LLM-scored)."""
+    conn = get_db()
+    query = """
+        SELECT a.id, a.title, a.link, a.feed_id
+        FROM articles a
+        JOIN article_scores s ON a.id = s.article_id
+        WHERE s.llm_score = -1.0
+    """
+    params = []
+    if feed_id:
+        query += " AND a.feed_id = ?"
+        params.append(feed_id)
+    rows = conn.execute(query, params).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def update_article_score(article_id, llm_score, llm_summary=""):
+    conn = get_db()
+    conn.execute(
+        "UPDATE article_scores SET llm_score = ?, llm_summary = ? WHERE article_id = ?",
+        (llm_score, llm_summary, article_id),
+    )
+    conn.commit()
+    conn.close()
+
+
+# --- settings ---
+
+def get_setting(key, default=""):
+    conn = get_db()
+    row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+    conn.close()
+    return row["value"] if row else default
+
+
+def set_setting(key, value):
+    conn = get_db()
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        (key, value),
     )
     conn.commit()
     conn.close()
