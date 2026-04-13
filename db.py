@@ -84,6 +84,27 @@ def init_db():
         );
         CREATE INDEX IF NOT EXISTS idx_tts_jobs_status ON tts_jobs(status);
         CREATE UNIQUE INDEX IF NOT EXISTS idx_tts_jobs_link ON tts_jobs(article_link);
+        CREATE TABLE IF NOT EXISTS zotero_items (
+            key TEXT PRIMARY KEY,
+            version INTEGER NOT NULL DEFAULT 0,
+            title TEXT NOT NULL DEFAULT '',
+            creators TEXT NOT NULL DEFAULT '',
+            item_type TEXT NOT NULL DEFAULT '',
+            publication TEXT NOT NULL DEFAULT '',
+            date TEXT NOT NULL DEFAULT '',
+            abstract TEXT NOT NULL DEFAULT '',
+            url TEXT NOT NULL DEFAULT '',
+            doi TEXT NOT NULL DEFAULT '',
+            pdf_path TEXT NOT NULL DEFAULT '',
+            pdf_url TEXT NOT NULL DEFAULT '',
+            linked_urls TEXT NOT NULL DEFAULT '',
+            tags TEXT NOT NULL DEFAULT '',
+            collections TEXT NOT NULL DEFAULT '',
+            date_added REAL NOT NULL DEFAULT 0,
+            date_modified REAL NOT NULL DEFAULT 0,
+            fetched_at REAL NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_zotero_date_added ON zotero_items(date_added DESC);
     """)
     # migrations
     cols = [r[1] for r in conn.execute("PRAGMA table_info(feeds)").fetchall()]
@@ -92,6 +113,11 @@ def init_db():
         conn.commit()
     if "feed_type" not in cols:
         conn.execute("ALTER TABLE feeds ADD COLUMN feed_type TEXT NOT NULL DEFAULT 'rss'")
+        conn.commit()
+    # tts_jobs migrations
+    tts_cols = [r[1] for r in conn.execute("PRAGMA table_info(tts_jobs)").fetchall()]
+    if tts_cols and "tts_instruct" not in tts_cols:
+        conn.execute("ALTER TABLE tts_jobs ADD COLUMN tts_instruct TEXT NOT NULL DEFAULT ''")
         conn.commit()
     # ensure a special "Manual" feed exists for manually saved links
     row = conn.execute("SELECT id FROM feeds WHERE url = '__manual__'").fetchone()
@@ -699,3 +725,85 @@ def reset_tts_job(link):
     )
     conn.commit()
     conn.close()
+
+
+# --- zotero items ---
+
+def upsert_zotero_item(item):
+    conn = get_db()
+    conn.execute(
+        """INSERT INTO zotero_items
+             (key, version, title, creators, item_type, publication, date,
+              abstract, url, doi, pdf_path, pdf_url, linked_urls, tags, collections,
+              date_added, date_modified, fetched_at)
+           VALUES (:key, :version, :title, :creators, :item_type, :publication, :date,
+                   :abstract, :url, :doi, :pdf_path, :pdf_url, :linked_urls, :tags, :collections,
+                   :date_added, :date_modified, :fetched_at)
+           ON CONFLICT(key) DO UPDATE SET
+             version = excluded.version,
+             title = excluded.title,
+             creators = excluded.creators,
+             item_type = excluded.item_type,
+             publication = excluded.publication,
+             date = excluded.date,
+             abstract = excluded.abstract,
+             url = excluded.url,
+             doi = excluded.doi,
+             pdf_path = excluded.pdf_path,
+             pdf_url = excluded.pdf_url,
+             linked_urls = excluded.linked_urls,
+             tags = excluded.tags,
+             collections = excluded.collections,
+             date_added = excluded.date_added,
+             date_modified = excluded.date_modified,
+             fetched_at = excluded.fetched_at
+        """,
+        item,
+    )
+    conn.commit()
+    conn.close()
+
+
+def get_zotero_items(sort_by="newest", limit=500):
+    conn = get_db()
+    order = "date_added DESC" if sort_by == "newest" else "date_added ASC"
+    rows = conn.execute(
+        f"SELECT * FROM zotero_items ORDER BY {order} LIMIT ?", (limit,)
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def get_zotero_item(key):
+    conn = get_db()
+    row = conn.execute("SELECT * FROM zotero_items WHERE key = ?", (key,)).fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
+def prune_zotero_items(keep_keys):
+    """Delete zotero_items whose key not in keep_keys. Returns count removed."""
+    conn = get_db()
+    if not keep_keys:
+        cur = conn.execute("DELETE FROM zotero_items")
+    else:
+        placeholders = ",".join("?" * len(keep_keys))
+        cur = conn.execute(
+            f"DELETE FROM zotero_items WHERE key NOT IN ({placeholders})",
+            list(keep_keys),
+        )
+    n = cur.rowcount
+    conn.commit()
+    conn.close()
+    return n
+
+
+def delete_tts_job(job_id):
+    """Delete a TTS job and return its output_path so the caller can remove the file."""
+    conn = get_db()
+    row = conn.execute("SELECT output_path FROM tts_jobs WHERE id = ?", (job_id,)).fetchone()
+    output_path = row["output_path"] if row and row["output_path"] else None
+    conn.execute("DELETE FROM tts_jobs WHERE id = ?", (job_id,))
+    conn.commit()
+    conn.close()
+    return output_path

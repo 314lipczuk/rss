@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zotero - RSS Reader</title>
+  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, "Helvetica Neue", Arial, sans-serif;
+      color: #1a1a1a;
+      background: #fafafa;
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 1rem;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      border-bottom: 1px solid #ddd;
+      padding-bottom: 0.75rem;
+      margin-bottom: 1rem;
+    }
+    h1 { font-size: 1.25rem; font-weight: 600; }
+    h2 { font-size: 1rem; font-weight: 600; margin-bottom: 0.5rem; }
+    nav a {
+      color: #444;
+      text-decoration: none;
+      margin-left: 1rem;
+      font-size: 0.85rem;
+    }
+    nav a:hover { color: #000; text-decoration: underline; }
+    .toolbar {
+      display: flex;
+      gap: 0.5rem;
+      align-items: center;
+      margin-bottom: 1rem;
+      flex-wrap: wrap;
+    }
+    .toolbar button, .toolbar a.btn {
+      background: #1a1a1a; color: #fafafa; border: none;
+      padding: 0.35rem 0.8rem; font-size: 0.8rem; cursor: pointer;
+      text-decoration: none;
+    }
+    .toolbar button:hover { background: #333; }
+    .status {
+      font-size: 0.75rem;
+      color: #777;
+    }
+    .status.warn { color: #a00; }
+    .item {
+      padding: 0.7rem 0;
+      border-bottom: 1px solid #eee;
+    }
+    .item-title {
+      color: #1a1a1a;
+      text-decoration: none;
+      font-size: 0.95rem;
+      line-height: 1.35;
+      font-weight: 500;
+    }
+    .item-title:hover { text-decoration: underline; }
+    .item-meta {
+      font-size: 0.75rem;
+      color: #777;
+      margin-top: 0.25rem;
+    }
+    .item-creators { color: #555; }
+    .item-abstract {
+      font-size: 0.8rem;
+      color: #444;
+      margin-top: 0.35rem;
+      line-height: 1.4;
+      max-height: 3.6em;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .item-links {
+      margin-top: 0.35rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+    }
+    .item-links a {
+      font-size: 0.72rem;
+      padding: 0.15rem 0.45rem;
+      border: 1px solid #ccc;
+      border-radius: 2px;
+      color: #333;
+      text-decoration: none;
+      background: #fff;
+    }
+    .item-links a:hover { border-color: #666; }
+    .item-links a.pdf { background: #f4ecd8; border-color: #c8b47a; color: #5a4a16; }
+    .item-tag {
+      display: inline-block;
+      font-size: 0.68rem;
+      padding: 0.05rem 0.35rem;
+      background: #eee;
+      border-radius: 2px;
+      color: #555;
+      margin-right: 0.2rem;
+    }
+    .type-badge {
+      font-size: 0.65rem;
+      padding: 0.1rem 0.35rem;
+      background: #dde;
+      color: #334;
+      border-radius: 2px;
+      text-transform: uppercase;
+    }
+  </style>
+</head>
+<body>
+  {% include "header.html" %}
+
+  <h2>Zotero Library</h2>
+
+  <div class="toolbar">
+    <form method="post" action="/zotero/refresh" style="display:inline;">
+      <button type="submit">Sync now</button>
+    </form>
+    <span class="status {% if not available %}warn{% endif %}">
+      {% if available %}Zotero running.{% else %}Zotero not reachable at localhost:23119.{% endif %}
+      {% if last_sync %}Last sync: {{ last_sync | timestamp_fmt }}.{% else %}Never synced.{% endif %}
+      {{ items | length }} items.
+    </span>
+  </div>
+
+  {% if items %}
+  {% for it in items %}
+  <div class="item">
+    <a class="item-title" href="{{ it.url or (it.doi and 'https://doi.org/' ~ it.doi) or '#' }}" target="_blank" rel="noopener">
+      {{ it.title }}
+    </a>
+    <div class="item-meta">
+      <span class="type-badge">{{ it.item_type }}</span>
+      {% if it.creators %}<span class="item-creators">{{ it.creators }}</span>{% endif %}
+      {% if it.date %}· <span>{{ it.date }}</span>{% endif %}
+      {% if it.publication %}· <em>{{ it.publication }}</em>{% endif %}
+    </div>
+    {% if it.abstract %}<div class="item-abstract">{{ it.abstract }}</div>{% endif %}
+    <div class="item-links">
+      {% if it.pdf_path %}
+        <a class="pdf" href="/zotero/pdf/{{ it.key }}" target="_blank" rel="noopener">PDF (local)</a>
+        <a href="#" hx-post="/zotero/reveal/{{ it.key }}" hx-swap="none" title="Reveal in Finder">Reveal</a>
+      {% elif it.pdf_url %}
+        <a class="pdf" href="{{ it.pdf_url }}" target="_blank" rel="noopener">PDF</a>
+      {% endif %}
+      {% if it.doi %}<a href="https://doi.org/{{ it.doi }}" target="_blank" rel="noopener">DOI</a>{% endif %}
+      {% if it.url %}<a href="{{ it.url }}" target="_blank" rel="noopener">Link</a>{% endif %}
+      {% for u in it.linked_urls %}<a href="{{ u }}" target="_blank" rel="noopener">Link</a>{% endfor %}
+    </div>
+    {% if it.tags %}
+    <div style="margin-top:0.3rem;">
+      {% for t in it.tags %}<span class="item-tag">{{ t }}</span>{% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  {% endfor %}
+  {% else %}
+  <p style="color: #999; font-size: 0.85rem;">No items yet. Click "Sync now" to pull from Zotero.</p>
+  {% endif %}
+</body>
+</html>

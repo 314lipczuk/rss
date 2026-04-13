@@ -13,11 +13,20 @@ from urllib.parse import quote_plus
 from flask import Flask, render_template, request, redirect, url_for, send_file
 
 import db
+import zotero
 from scrapers import get_scraper, get_default_config, SCRAPER_REGISTRY
 from scoring import get_scorer
 
 app = Flask(__name__)
 app.jinja_env.filters["urlencode"] = quote_plus
+
+# Voice samples for TTS. Keys are display names, values are absolute paths to .wav files.
+# The first entry is the default.
+VOICE_SAMPLES = {
+    "Volition": "/Users/polya/storage/yt/volition_voice_sample.wav",
+    "Kim": "/Users/polya/storage/yt/kim_voice_sample.wav",
+}
+DEFAULT_VOICE = next(iter(VOICE_SAMPLES))
 
 
 @app.template_filter("timestamp_fmt")
@@ -176,12 +185,17 @@ def _run_tts_batch():
             wav_path = str(output_dir / f"{safe_name}_{job['id']}.wav")
             mp3_path = str(output_dir / f"{safe_name}_{job['id']}.mp3")
 
+            word_count = len(text.split())
+            timeout = max(600, word_count * 3)  # ~3s per word
+            voice_name = db.get_setting("tts_voice", DEFAULT_VOICE)
+            voice_path = VOICE_SAMPLES.get(voice_name, VOICE_SAMPLES[DEFAULT_VOICE])
+            cmd = ["q3-tts", "-o", wav_path, "-v", "-r", voice_path]
             result = subprocess.run(
-                ["q3-tts", text, "-o", wav_path],
-                capture_output=True, text=True, timeout=600,
+                cmd,
+                input=text, capture_output=True, text=True, timeout=timeout,
             )
             if result.returncode != 0:
-                db.update_tts_job_status(job["id"], "failed", error_message=f"q3-tts error: {result.stderr[:500]}")
+                db.update_tts_job_status(job["id"], "failed", error_message=f"q3-tts error: {result.stderr[-2000:]}")
                 continue
 
             result = subprocess.run(
@@ -612,6 +626,53 @@ def undismiss():
 
 # --- tts routes ---
 
+@app.route("/zotero")
+def zotero_feed():
+    sort_by = request.args.get("sort", "newest")
+    items = zotero.get_items(sort_by=sort_by)
+    last_sync = db.get_setting("zotero_last_sync", "")
+    last_sync_ts = float(last_sync) if last_sync else 0
+    available = zotero.is_available()
+    ctx = common_context()
+    return render_template(
+        "zotero.html", items=items, sort=sort_by,
+        last_sync=last_sync_ts, available=available, **ctx,
+    )
+
+
+@app.route("/zotero/refresh", methods=["POST"])
+def zotero_refresh():
+    count = zotero.sync()
+    print(f"Zotero sync: {count} items")
+    return redirect(url_for("zotero_feed"))
+
+
+@app.route("/zotero/pdf/<key>")
+def zotero_pdf(key):
+    item = db.get_zotero_item(key)
+    if not item or not item.get("pdf_path"):
+        return "PDF not found", 404
+    path = item["pdf_path"]
+    if not os.path.isfile(path):
+        return "PDF file missing on disk", 404
+    return send_file(path, mimetype="application/pdf")
+
+
+@app.route("/zotero/reveal/<key>", methods=["POST"])
+def zotero_reveal(key):
+    item = db.get_zotero_item(key)
+    if not item or not item.get("pdf_path"):
+        return "", 204
+    path = item["pdf_path"]
+    if not os.path.isfile(path):
+        return "", 204
+    try:
+        subprocess.Popen(["open", "-R", path])
+    except Exception as e:
+        print(f"reveal error: {e}")
+    return "", 204
+
+
 @app.route("/tts/queue", methods=["POST"])
 def tts_queue():
     link = request.form.get("link", "")
@@ -643,18 +704,24 @@ def tts_jobs():
     jobs = db.get_all_tts_jobs()
     output_dir = db.get_setting("tts_output_dir", "data/tts_audio")
     batch_hour = db.get_setting("tts_batch_hour", "1")
+    current_voice = db.get_setting("tts_voice", DEFAULT_VOICE)
     ctx = common_context()
-    return render_template("tts_jobs.html", jobs=jobs, output_dir=output_dir, batch_hour=batch_hour, **ctx)
+    return render_template("tts_jobs.html", jobs=jobs, output_dir=output_dir,
+                           batch_hour=batch_hour, voice_samples=VOICE_SAMPLES,
+                           current_voice=current_voice, **ctx)
 
 
 @app.route("/tts/settings", methods=["POST"])
 def tts_settings():
     output_dir = request.form.get("output_dir", "").strip()
     batch_hour = request.form.get("batch_hour", "").strip()
+    voice = request.form.get("voice", "").strip()
     if output_dir:
         db.set_setting("tts_output_dir", output_dir)
     if batch_hour:
         db.set_setting("tts_batch_hour", batch_hour)
+    if voice and voice in VOICE_SAMPLES:
+        db.set_setting("tts_voice", voice)
     return redirect(url_for("tts_jobs"))
 
 
@@ -670,6 +737,17 @@ def tts_audio(job_id):
         return "File not found", 404
     mime = "audio/mpeg" if path.endswith(".mp3") else "audio/wav"
     return send_file(path, mimetype=mime)
+
+
+@app.route("/tts/delete/<int:job_id>", methods=["POST"])
+def tts_delete(job_id):
+    output_path = db.delete_tts_job(job_id)
+    if output_path:
+        try:
+            os.remove(output_path)
+        except OSError:
+            pass
+    return redirect(url_for("tts_jobs"))
 
 
 @app.route("/tts/run-batch", methods=["POST"])
