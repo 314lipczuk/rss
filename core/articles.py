@@ -93,6 +93,34 @@ def set_dismissed(article_id: int, dismissed: bool) -> None:
                      (1 if dismissed else 0, article_id))
 
 
+def ensure(feed_id: int, link: str, title: str, timestamp: float = 0) -> None:
+    """Make sure a row exists for ``link``, leaving an existing one untouched."""
+    with cursor() as conn:
+        conn.execute(
+            """INSERT INTO articles (feed_id, title, link, timestamp, date_str, created_at)
+               VALUES (?, ?, ?, ?, '', ?)
+               ON CONFLICT(link) DO NOTHING""",
+            (feed_id, title or link, link, timestamp, time.time()),
+        )
+
+
+def set_dismissed_links(links: list[str], dismissed: bool) -> None:
+    with cursor() as conn:
+        conn.executemany("UPDATE articles SET dismissed = ? WHERE link = ?",
+                         [(1 if dismissed else 0, l) for l in links])
+
+
+def flags(links: list[str]) -> dict[str, dict]:
+    """{link: {"saved": bool, "dismissed": bool}} for the links that have rows."""
+    out = {}
+    for i in range(0, len(links), 500):
+        chunk = links[i:i + 500]
+        for r in rows(f"SELECT link, saved, dismissed FROM articles WHERE link IN ({','.join('?' * len(chunk))})",
+                      chunk):
+            out[r["link"]] = {"saved": bool(r["saved"]), "dismissed": bool(r["dismissed"])}
+    return out
+
+
 def save_manual(link: str, title: str = "") -> None:
     """Save a link that came from outside any feed."""
     feed_id = ensure_manual_feed()

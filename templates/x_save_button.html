@@ -1,0 +1,9 @@
+{# Save toggle for one X post. Carries what /x/save needs to create the
+   article row if the hourly fetch has not stored the post yet. #}
+<form class="xp-act" hx-post="/x/{{ 'unsave' if saved else 'save' }}" hx-swap="outerHTML">
+  <input type="hidden" name="link" value="{{ link }}">
+  <input type="hidden" name="handle" value="{{ handle }}">
+  <input type="hidden" name="text" value="{{ text }}">
+  <input type="hidden" name="ts" value="{{ ts }}">
+  <button class="save-btn{% if saved %} saved{% endif %}" type="submit">{{ 'saved' if saved else 'save' }}</button>
+</form>

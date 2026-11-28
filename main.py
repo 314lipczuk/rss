@@ -124,8 +124,49 @@ def panel_jobs():
 @app.route("/panel/x")
 def panel_x():
     threads, handles, errors = x_store.load(force=bool(request.args.get("refresh")))
+    threads, flags = x_store.with_flags(threads)
     return render_template("panel_x.html", threads=threads, handles=handles, errors=errors,
+                           flags=flags, links_of=x_store.all_links,
                            linkify=x_store.linkify, ago=x_store.ago)
+
+
+def _x_ensure():
+    f = request.form
+    link = f["link"]
+    x_store.ensure_article(link, f.get("handle", ""), f.get("text", ""),
+                           float(f.get("ts") or 0))
+    return link
+
+
+@app.route("/x/save", methods=["POST"])
+def x_save():
+    link = _x_ensure()
+    article_store.set_saved(link, True)
+    return render_template("x_save_button.html", saved=True, **request.form)
+
+
+@app.route("/x/unsave", methods=["POST"])
+def x_unsave():
+    link = request.form["link"]
+    article_store.set_saved(link, False)
+    return render_template("x_save_button.html", saved=False, **request.form)
+
+
+@app.route("/x/dismiss", methods=["POST"])
+def x_dismiss():
+    """Dismiss a whole card: the post and its own continuations."""
+    links = request.form.getlist("links")
+    for link in links:
+        if link == request.form.get("link"):
+            _x_ensure()
+    article_store.set_dismissed_links(links, True)
+    return "", 204
+
+
+@app.route("/x/undismiss", methods=["POST"])
+def x_undismiss():
+    article_store.set_dismissed_links(request.form.getlist("links"), False)
+    return "", 204
 
 
 @app.route("/browse")

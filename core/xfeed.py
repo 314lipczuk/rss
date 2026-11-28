@@ -28,7 +28,7 @@ import httpx
 from bs4 import BeautifulSoup
 from markupsafe import Markup, escape
 
-from core import feeds
+from core import articles, feeds
 
 GROUP_NAME = "X"
 CACHE_TTL = 120  # seconds
@@ -231,6 +231,35 @@ def load(force: bool = False) -> tuple[list[Post], list[str], list[str]]:
     if not errors:
         _cache[key] = (time.time(), result)
     return result
+
+
+# --- save / dismiss ------------------------------------------------------
+# X posts live in ``articles`` like any feed item (the hourly fetch stores
+# them), so saving and dismissing reuse its flags. A post the fetch has not
+# stored yet gets its row on first click, filed under its account's feed.
+
+def feed_id_for(handle: str) -> int:
+    needle = f"/twitter/user/{handle.lower()}/"
+    for f in feeds.all_feeds():
+        if needle in (f.url.lower() + "/"):
+            return f.id
+    return feeds.ensure_manual_feed()
+
+
+def ensure_article(link: str, handle: str, text: str, ts: float) -> None:
+    title = f"@{handle}: {' '.join(text.split())[:200]}" if text else link
+    articles.ensure(feed_id_for(handle), link, title, ts)
+
+
+def all_links(post: Post) -> list[str]:
+    return [post.url] + [l for c in post.children for l in all_links(c)]
+
+
+def with_flags(threads: list[Post]) -> tuple[list[Post], dict[str, dict]]:
+    """Drop dismissed threads; return the rest with each link's flags."""
+    flags = articles.flags([l for p in threads for l in all_links(p)])
+    kept = [p for p in threads if not flags.get(p.url, {}).get("dismissed")]
+    return kept, flags
 
 
 # --- template helpers -----------------------------------------------------
