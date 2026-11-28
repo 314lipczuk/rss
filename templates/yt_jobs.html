@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>YouTube - RSS Reader</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { height: 100%; font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; color: #1a1a1a; background: #fafafa; }
+    body { display: flex; flex-direction: column; padding: 0.75rem; gap: 0.5rem; }
+    header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid #ddd; padding-bottom: 0.5rem; flex-shrink: 0; }
+    h1 { font-size: 1.25rem; font-weight: 600; }
+    nav a { color: #444; text-decoration: none; margin-left: 1rem; font-size: 0.85rem; }
+    nav a:hover { color: #000; text-decoration: underline; }
+    .content { flex: 1; overflow-y: auto; max-width: 1000px; }
+    h2 { font-size: 1rem; font-weight: 600; margin: 1rem 0 0.5rem; }
+    .settings-form { display: flex; gap: 0.75rem; align-items: flex-end; flex-wrap: wrap; margin-bottom: 0.5rem; }
+    .settings-form label { font-size: 0.75rem; color: #666; display: flex; flex-direction: column; gap: 0.2rem; }
+    .settings-form input { font-size: 0.8rem; padding: 0.3rem 0.5rem; border: 1px solid #ccc; }
+    .hint { font-size: 0.72rem; color: #888; margin-bottom: 1rem; }
+    .btn { font-size: 0.75rem; padding: 0.3rem 0.7rem; border: 1px solid #ccc; background: none; cursor: pointer; color: #333; }
+    .btn:hover { border-color: #888; }
+    .btn.small { font-size: 0.7rem; padding: 0.15rem 0.45rem; }
+    .btn.danger { color: #c00; border-color: #c00; }
+    table { border-collapse: collapse; font-size: 0.8rem; width: 100%; margin-top: 0.5rem; }
+    th, td { border: 1px solid #eee; padding: 0.35rem 0.6rem; text-align: left; vertical-align: top; }
+    th { background: #f5f5f5; font-weight: 600; font-size: 0.75rem; }
+    td a { color: #1a1a1a; }
+    .muted { color: #999; font-size: 0.72rem; }
+    tr.failed td { background: #fff4f4; }
+    .status-pending, .status-downloaded { color: #888; }
+    .status-downloading, .status-uploading { color: #b68a00; }
+    .status-done { color: #2a7d2a; }
+    .status-failed { color: #c00; font-weight: 600; }
+    pre { white-space: pre-wrap; word-break: break-all; background: #f5f5f5; padding: 0.3rem; margin-top: 0.2rem; max-height: 10rem; overflow: auto; font-size: 0.7rem; }
+  </style>
+</head>
+<body>
+  {% include "header.html" %}
+
+  <div class="content">
+    <h2>Settings</h2>
+    <form class="settings-form" method="post" action="/yt/settings">
+      <label>Local directory <input name="yt_output_dir" value="{{ s.yt_output_dir }}" placeholder="data/youtube" size="22"></label>
+      <label>Remote (host:/path) <input name="yt_remote" value="{{ s.yt_remote }}" placeholder="empty = keep local only" size="28"></label>
+      <label>Format <input name="yt_audio_format" value="{{ s.yt_audio_format }}" placeholder="mp3" size="5"></label>
+      <label>Max attempts <input name="yt_max_attempts" value="{{ s.yt_max_attempts }}" placeholder="4" size="3"></label>
+      <label>Cookies from browser <input name="yt_cookies_browser" value="{{ s.yt_cookies_browser }}" placeholder="e.g. firefox" size="10"></label>
+      <label>Delete local after upload <input name="yt_delete_after_upload" value="{{ s.yt_delete_after_upload }}" placeholder="1 = yes" size="4"></label>
+      <button class="btn" type="submit">Save</button>
+    </form>
+    <p class="hint">Download methods tried in order: {{ methods | join(" → ") }}. Uploads go over ssh/scp, so the host must log in without a password prompt.</p>
+
+    <div style="display:flex; align-items:baseline; gap:1rem;">
+      <h2>Queue</h2>
+      <form method="post" action="/yt/run"><button class="btn" type="submit">Run now</button></form>
+    </div>
+
+    {% if jobs %}
+    <table>
+      <thead><tr><th>Title</th><th>Status</th><th>Where</th><th>Added</th><th></th></tr></thead>
+      <tbody>
+      {% for job in jobs %}
+        <tr class="{{ job.status }}">
+          <td>
+            <a href="{{ job.url }}" target="_blank" rel="noopener">{{ job.title or job.source_key }}</a>
+            {% if job.kind == 'playlist' %}<span class="muted">playlist</span>{% endif %}
+            {% if job.playlist_title %}<div class="muted">{{ job.playlist_title }}</div>{% endif %}
+          </td>
+          <td class="status-{{ job.status }}">
+            {{ job.status }}
+            {% if job.attempts %}<div class="muted">{{ job.attempts }} failed attempt(s){% if job.status != 'failed' and job.next_attempt_at %}, next {{ job.next_attempt_at | timestamp_fmt }}{% endif %}</div>{% endif %}
+            {% if job.method %}<div class="muted">{{ job.method }}</div>{% endif %}
+          </td>
+          <td>
+            {% if job.remote_path %}<div class="muted">{{ job.remote_path }}</div>
+            {% elif job.local_path %}<div class="muted">{{ job.local_path }}</div>{% endif %}
+            {% if job.error_message %}
+              <details {% if job.status == 'failed' %}open{% endif %}><summary class="muted" style="cursor:pointer;">error</summary><pre>{{ job.error_message }}</pre></details>
+            {% endif %}
+          </td>
+          <td class="muted">{{ job.created_at | timestamp_fmt }}</td>
+          <td style="white-space:nowrap;">
+            {% if job.status in ('failed', 'done') and job.kind == 'video' %}
+            <form method="post" action="/yt/retry/{{ job.id }}" style="display:inline;"><button class="btn small" type="submit">{{ 'retry' if job.status == 'failed' else 'redo' }}</button></form>
+            {% endif %}
+            <form method="post" action="/yt/delete/{{ job.id }}" style="display:inline;"
+                  onsubmit="if (this.dataset.file) { this.with_file.value = confirm('Also delete the local file?') ? '1' : ''; } return true;"
+                  {% if job.local_path %}data-file="1"{% endif %}>
+              <input type="hidden" name="with_file" value="">
+              <button class="btn small danger" type="submit">delete</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="muted" style="margin-top:0.5rem;">Nothing queued. Use the userscript button on a YouTube page.</p>
+    {% endif %}
+  </div>
+</body>
+</html>

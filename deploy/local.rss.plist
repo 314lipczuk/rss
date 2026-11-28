@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>local.rss</string>
+
+  <!-- The venv interpreter directly: no uv resolution on each start, and no
+       dependence on what PATH launchd happens to hand us. -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/polya/workshop/rss/.venv/bin/python</string>
+    <string>/Users/polya/workshop/rss/cli.py</string>
+    <string>serve</string>
+  </array>
+
+  <!-- Without this, launchd's pipe makes Python buffer stdout and the log
+       stays empty until the process dies. -->
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PYTHONUNBUFFERED</key>
+    <string>1</string>
+    <!-- The YouTube runner is spawned from the server and needs ffmpeg. -->
+    <key>PATH</key>
+    <string>/Users/polya/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+
+  <key>WorkingDirectory</key>
+  <string>/Users/polya/workshop/rss</string>
+
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+
+  <!-- Bound to loopback by cli.py, so this is a personal server, not a host
+       on the network. -->
+  <key>StandardOutPath</key>
+  <string>/Users/polya/workshop/rss/data/serve.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/polya/workshop/rss/data/serve.log</string>
+
+  <key>ProcessType</key>
+  <string>Background</string>
+</dict>
+</plist>

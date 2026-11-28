@@ -11,14 +11,15 @@ from pathlib import Path
 
 import httpx
 
-import db
+from core import library as zotero_store
+from core import settings as settings_store
 
 ZOTERO_BASE = "http://localhost:23119/api"
 DEFAULT_STORAGE = str(Path.home() / "Zotero" / "storage")
 
 
 def get_user_id():
-    uid = db.get_setting("zotero_user_id", "")
+    uid = settings_store.get("zotero_user_id", "")
     if uid:
         return uid
     try:
@@ -27,7 +28,7 @@ def get_user_id():
         data = resp.json()
         if data:
             uid = str(data[0]["library"]["id"])
-            db.set_setting("zotero_user_id", uid)
+            settings_store.set("zotero_user_id", uid)
             return uid
     except Exception as e:
         print(f"Zotero get_user_id error: {e}")
@@ -59,7 +60,7 @@ def _parse_ts(iso):
 
 
 def _resolve_pdf_path(item_key, filename):
-    storage_dir = db.get_setting("zotero_storage_dir", DEFAULT_STORAGE)
+    storage_dir = settings_store.get("zotero_storage_dir", DEFAULT_STORAGE)
     p = Path(storage_dir) / item_key / filename
     if p.exists():
         return str(p)
@@ -170,30 +171,22 @@ def sync():
             "date_modified": _parse_ts(data.get("dateModified", "")),
             "fetched_at": now,
         }
-        db.upsert_zotero_item(row)
+        zotero_store.upsert(row)
         seen_keys.add(key)
         count += 1
 
-    removed = db.prune_zotero_items(seen_keys)
+    removed = zotero_store.prune(seen_keys)
     if removed:
         print(f"Zotero sync: pruned {removed} stale item(s)")
 
-    db.set_setting("zotero_last_sync", str(now))
+    settings_store.set("zotero_last_sync", str(now))
     return count
 
 
 def get_items(sort_by="newest", limit=500):
-    rows = db.get_zotero_items(sort_by=sort_by, limit=limit)
-    for r in rows:
-        try:
-            r["linked_urls"] = json.loads(r.get("linked_urls") or "[]")
-        except Exception:
-            r["linked_urls"] = []
-        try:
-            r["tags"] = json.loads(r.get("tags") or "[]")
-        except Exception:
-            r["tags"] = []
-    return rows
+    """Library items, newest first. ``linked_urls`` and ``tags`` are parsed
+    lists on the model, so nothing needs unpacking here."""
+    return zotero_store.query(sort_by=sort_by, limit=limit)
 
 
 def is_available():

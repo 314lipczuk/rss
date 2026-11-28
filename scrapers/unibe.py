@@ -3,12 +3,43 @@ from urllib.parse import urlencode, urljoin
 from scrapers.base import Ad, BaseScraper, dedup, get_httpx_client, make_ad
 
 
+# Facet 10 on the prospective.ch API is the job category. Its values are
+# nested: 1160345 is "Administration / Support" and 1160352 is "Research and
+# Teaching"; the ids below are leaves under those two. Passing a parent id
+# selects everything beneath it.
+CATEGORY_IDS = {
+    "admin_projects": 1160346,
+    "technical": 1160347,
+    "laboratory": 1160348,
+    "student_admin": 1160350,
+    "apprentice": 1160351,
+    "student_research": 1160353,
+    "doctoral": 1160354,
+    "postdoc": 1160355,
+    "scientific_employee": 1160356,
+    "professorship": 1160357,
+}
+
+DEFAULT_CATEGORIES = [
+    CATEGORY_IDS["doctoral"],
+    CATEGORY_IDS["postdoc"],
+    CATEGORY_IDS["scientific_employee"],
+    CATEGORY_IDS["student_research"],
+    CATEGORY_IDS["student_admin"],
+    CATEGORY_IDS["apprentice"],
+]
+
+# The endpoint has no cursor, so this is the whole page size, not a page size.
+# Bern lists well under a hundred openings at a time.
+DEFAULT_LIMIT = 100
+
+
 class UnibeScraper(BaseScraper):
     """Scraper for University of Bern job board (via prospective.ch API)."""
 
     def fetch(self, url: str, config: dict) -> list[Ad]:
-        filter_ids = config.get("filter_ids", [1160349, 1160350, 1160353, 1160351, 1160356])
-        limit = config.get("limit", 6)
+        filter_ids = config.get("filter_ids", DEFAULT_CATEGORIES)
+        limit = config.get("limit", DEFAULT_LIMIT)
         cookie = config.get("cookie")
 
         client = get_httpx_client()
@@ -43,8 +74,8 @@ class UnibeScraper(BaseScraper):
     @classmethod
     def default_config(cls) -> dict:
         return {
-            "filter_ids": [1160349, 1160350, 1160353, 1160351, 1160356],
-            "limit": 6,
+            "filter_ids": DEFAULT_CATEGORIES,
+            "limit": DEFAULT_LIMIT,
         }
 
     @staticmethod

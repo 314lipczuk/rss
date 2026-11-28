@@ -5,9 +5,11 @@
     <a href="/saved">Saved</a>
     <a href="/browse">Browse</a>
     <a href="/tts/jobs">TTS</a>
+    <a href="/yt"{% if yt_failed %} style="color:#c00; font-weight:600;" title="{{ yt_failed }} download(s) failed"{% endif %}>YouTube{% if yt_failed %} ({{ yt_failed }} failed){% endif %}</a>
     <a href="/zotero">Zotero</a>
     <a href="/feed/new">+ Feed</a>
-    <a href="/job-feed/new">+ Job Feed</a>
+    <a href="/jobs">Jobs</a>
+    <a href="/job-source/new">+ Job Source</a>
     <form method="post" action="/group/create" style="display:inline; margin-left: 1rem;">
       <input type="hidden" name="name" value="New Group">
       <button type="submit" style="background:none; border:none; color:#444; font-size:0.85rem; cursor:pointer; padding:0;">+ Group</button>

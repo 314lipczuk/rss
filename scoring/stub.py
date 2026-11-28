@@ -1,8 +1,15 @@
-from scoring.base import BaseScorer
+"""The analyser used when no model is configured."""
+
+from __future__ import annotations
+
+from scoring.base import Analysis, BaseAnalyzer
 
 
-class KeywordOnlyScorer(BaseScorer):
-    """Fallback scorer that returns 0 for LLM score. Use when no LLM is available."""
+class NoopAnalyzer(BaseAnalyzer):
+    """Answers nothing, so keyword scores stay the only ranking signal."""
 
-    def score(self, job_title: str, job_description: str, user_profile: str) -> tuple[float, str]:
-        return 0.0, "No LLM scorer configured"
+    def analyse(self, title: str, description: str, profile: str) -> Analysis:
+        return Analysis(llm_score=0.0, llm_summary="")
+
+    def translate(self, title: str, body: str) -> tuple[str, str]:
+        return "", ""

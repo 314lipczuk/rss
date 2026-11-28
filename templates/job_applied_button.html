@@ -1,0 +1,12 @@
+{% if applied %}
+<form hx-post="/job/unapplied" hx-swap="outerHTML">
+  <input type="hidden" name="name_hash" value="{{ name_hash }}">
+  <button class="save-btn saved" type="submit" style="background:#2d7d46; border-color:#2d7d46; color:#fff;" title="Applied - click to undo">applied ✓</button>
+</form>
+{% else %}
+<form hx-post="/job/applied" hx-swap="outerHTML">
+  <input type="hidden" name="posting_id" value="{{ posting_id }}">
+  <input type="hidden" name="name_hash" value="{{ name_hash }}">
+  <button class="save-btn" type="submit" title="Mark as applied">apply</button>
+</form>
+{% endif %}

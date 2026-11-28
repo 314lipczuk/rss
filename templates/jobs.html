@@ -1,0 +1,34 @@
+{% include "header.html" %}
+<div style="padding: 1rem; max-width: 1000px; margin: 0 auto;">
+  <div style="display:flex; justify-content:space-between; align-items:baseline;">
+    <h2 style="font-size:1.1rem;">Job sources</h2>
+    <a href="/job-source/new" style="font-size:0.85rem;">+ add source</a>
+  </div>
+  <table style="width:100%; font-size:0.85rem; border-collapse:collapse; margin:0.75rem 0 2rem;">
+    <tr style="text-align:left; border-bottom:1px solid #ddd;">
+      <th>Source</th><th>Scraper</th><th>Keywords</th><th>Last scraped</th><th></th>
+    </tr>
+    {% for s in sources %}
+    <tr style="border-bottom:1px solid #f0f0f0;">
+      <td>{{ s.title }}</td>
+      <td>{{ s.scraper_type }}</td>
+      <td>{{ s.keywords }}</td>
+      <td>{{ s.last_fetched | timestamp_fmt }}</td>
+      <td style="text-align:right; white-space:nowrap;">
+        <form method="post" action="/job-source/{{ s.id }}/refresh" style="display:inline;">
+          <button type="submit">refresh</button>
+        </form>
+        <form method="post" action="/job-source/{{ s.id }}/delete" style="display:inline;"
+              onsubmit="return confirm('Delete {{ s.title }} and all its postings?');">
+          <button type="submit">delete</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+
+  <h2 style="font-size:1.1rem;">Postings</h2>
+  <div id="postings">{% include "panel_jobs.html" %}</div>
+</div>
+</body>
+</html>

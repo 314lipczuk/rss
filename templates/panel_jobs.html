@@ -1,0 +1,25 @@
+{% for job in postings %}
+<div class="article">
+  <div class="article-body">
+    <a href="{{ job.link }}" target="_blank" rel="noopener">{{ job.title }}</a>
+    <div class="meta">
+      <span class="feed-tag">{{ job.source_title }}</span>
+      {% set relevance = job.llm_score if job.llm_score >= 0 else job.keyword_score %}
+      {% if relevance > 0 %}<span title="Relevance">{{ '%.0f'|format(relevance * 100) }}%</span>{% endif %}
+      {% if job.status == 'applied' %}<span>applied</span>{% endif %}
+    </div>
+  </div>
+  <div class="article-actions">
+    <form hx-post="/job/dismiss" hx-target="closest .article" hx-swap="outerHTML">
+      <input type="hidden" name="posting_id" value="{{ job.id }}">
+      <button class="save-btn" type="submit" title="Dismiss - remove and never show again">✕</button>
+    </form>
+    {% with applied=(job.status == 'applied'), posting_id=job.id, name_hash=job.name_hash %}
+    {% include "job_applied_button.html" %}
+    {% endwith %}
+  </div>
+</div>
+{% endfor %}
+{% if not postings %}
+<p style="color: #999; font-size: 0.85rem; padding: 1rem 0;">No job postings.</p>
+{% endif %}

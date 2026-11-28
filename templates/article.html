@@ -183,7 +183,7 @@
 
         <div class="meta">
           {% if article.feed_title and article.feed_title != 'Saved' %}
-          <a href="/feed/{{ article.fid }}" class="feed-tag"
+          <a href="/feed/{{ article.feed_id }}" class="feed-tag"
              style="background: {{ article.color_bg }}; color: {{ article.color_text }};">{{ article.feed_title }}</a>
           {% endif %}
           {% if article.date_str %}<span>{{ article.date_str }}</span>{% endif %}

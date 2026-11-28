@@ -72,9 +72,10 @@
     <button type="button" class="preset-btn" onclick="applyPreset('ethz', 'https://jobs.ethz.ch/')">ETH Zurich</button>
     <button type="button" class="preset-btn" onclick="applyPreset('unibas', 'https://jobs.unibas.ch/?lang=en')">Uni Basel</button>
     <button type="button" class="preset-btn" onclick="applyPreset('unibe', 'https://ohws.prospective.ch/public/v1/medium/1001892/')">Uni Bern</button>
+    <button type="button" class="preset-btn" onclick="applyPreset('unil', 'https://career5.successfactors.eu/career?company=universitdP&career_ns=job_listing_summary&navBarLevel=JOB_SEARCH&_s.crb=PsccOVQ6GYtc2oETUbXzVmM3LAk%3d')">Uni Lausanne</button>
   </div>
 
-  <form class="config-form" method="post" action="/job-feed/create">
+  <form class="config-form" method="post" action="/job-source/create">
     <label>Job Board URL</label>
     <input type="url" name="url" placeholder="https://jobs.example.com/" required autofocus>
 
@@ -93,14 +94,6 @@
     <input type="text" name="keywords" placeholder="machine learning, python, data science">
     <p class="hint">Jobs matching more keywords will rank higher.</p>
 
-    <label>Group</label>
-    <select name="group_id" style="max-width: 400px;">
-      <option value="">-- None --</option>
-      {% for g in all_groups %}
-      <option value="{{ g.id }}">{{ g.name }}</option>
-      {% endfor %}
-    </select>
-
     <label>Priority (lower = higher)</label>
     <input type="number" name="priority" value="5" min="1" max="10">
 
@@ -109,7 +102,7 @@
     <p class="hint">Override default scraper config. Leave empty for defaults.</p>
 
     <div>
-      <button type="submit">Add Job Feed</button>
+      <button type="submit">Add Job Source</button>
     </div>
   </form>
 </body>
