@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>local.rsshub</string>
+
+  <!-- Self-hosted RSSHub, a sibling checkout built with `pnpm run build`.
+       It turns X accounts into RSS that the reader fetches like any other feed.
+       Settings, including TWITTER_AUTH_TOKEN, live in ../rsshub/.env, which
+       RSSHub loads itself (dotenv), so no secret sits in this plist. -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/node</string>
+    <string>--max-http-header-size=32768</string>
+    <string>dist/index.mjs</string>
+  </array>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>NODE_ENV</key>
+    <string>production</string>
+  </dict>
+
+  <key>WorkingDirectory</key>
+  <string>/Users/polya/workshop/rsshub</string>
+
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+
+  <key>StandardOutPath</key>
+  <string>/Users/polya/workshop/rss/data/rsshub.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/polya/workshop/rss/data/rsshub.log</string>
+
+  <key>ProcessType</key>
+  <string>Background</string>
+</dict>
+</plist>

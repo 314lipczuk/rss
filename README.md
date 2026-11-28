@@ -139,6 +139,27 @@ yt-dlp (trying several player clients, then browser cookies if
 the hourly `auto` tick; after `yt_max_attempts` the row is marked failed and the
 header's YouTube link turns red. Settings and the queue live at `/yt`.
 
+## X accounts
+
+X has no usable RSS, so a self-hosted [RSSHub](https://github.com/DIYgod/RSSHub)
+turns accounts into feeds, and the reader fetches them like any other. It lives
+in a sibling checkout, `../rsshub` (needs Node 26), and listens on
+`127.0.0.1:1200` only:
+
+```sh
+cd ../rsshub && npx pnpm install && npx pnpm run build
+cp deploy/local.rsshub.plist ~/Library/LaunchAgents/
+launchctl load ~/Library/LaunchAgents/local.rsshub.plist   # logs to data/rsshub.log
+```
+
+Subscribe with `uv run scripts/add_x_feeds.py handle1 handle2`. That files each
+account in the "X" group with its posts and the replies it writes. Posts work
+logged out; replies need `TWITTER_AUTH_TOKEN` in `../rsshub/.env`, which is the
+`auth_token` cookie of a logged-in x.com session. Use a throwaway account,
+since X locks accounts it sees scraping. After editing `.env`, run
+`launchctl kickstart -k gui/$(id -u)/local.rsshub`. `--no-replies` subscribes to
+posts only. Replies *other* people leave under those posts are not covered.
+
 ## TODO
 
 ### Short-term
