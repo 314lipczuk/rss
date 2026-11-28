@@ -14,6 +14,7 @@ from core import jobs as job_store
 from core import library as zotero_store
 from core import settings as settings_store
 from core import tts as tts_store
+from core import xfeed as x_store
 from core import youtube as yt_store
 from core.schema import init_db
 from scrapers import get_default_config, SCRAPER_REGISTRY
@@ -35,7 +36,9 @@ def timestamp_fmt(ts):
 DEFAULT_PANELS = [
     {"slot": "left", "group": "Reading"},
     {"slot": "right-top", "group": "News"},
-    {"slot": "right-bottom", "group": "Jobs", "sort": "relevance", "kind": "jobs"},
+    # Experimental: X accounts with reply context, in place of the job posts
+    # (which still have their own page at /jobs).
+    {"slot": "right-bottom", "group": "X", "kind": "x"},
 ]
 
 
@@ -116,6 +119,13 @@ def panel_jobs():
     sort_by = request.args.get("sort", "relevance")
     postings = job_store.query(sort_by=sort_by)
     return render_template("panel_jobs.html", postings=postings)
+
+
+@app.route("/panel/x")
+def panel_x():
+    threads, handles, errors = x_store.load(force=bool(request.args.get("refresh")))
+    return render_template("panel_x.html", threads=threads, handles=handles, errors=errors,
+                           linkify=x_store.linkify, ago=x_store.ago)
 
 
 @app.route("/browse")

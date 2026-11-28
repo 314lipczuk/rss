@@ -1,0 +1,220 @@
+{# X panel (experimental). Everything is scoped under .xp so it can share the
+   main page's stylesheet. Text arrives escaped from xfeed.linkify. #}
+<style>
+  .xp { font-size: 0.85rem; line-height: 1.38; }
+  .xp-bar {
+    position: sticky; top: 0; z-index: 2;
+    display: flex; flex-wrap: wrap; gap: 0.25rem; align-items: center;
+    padding: 0.35rem 0; background: #fafafa; border-bottom: 1px solid #eee;
+  }
+  .xp-chip {
+    font: inherit; font-size: 0.72rem; padding: 0.1rem 0.45rem;
+    border: 1px solid #ddd; border-radius: 999px; background: #fff;
+    color: #555; cursor: pointer;
+  }
+  .xp-chip:hover { border-color: #999; }
+  .xp-chip.on { background: #1a1a1a; border-color: #1a1a1a; color: #fafafa; }
+  .xp-sep { width: 1px; height: 1rem; background: #ddd; margin: 0 0.15rem; }
+  .xp-bar .xp-right { margin-left: auto; display: flex; gap: 0.25rem; align-items: center; }
+  .xp-count { font-size: 0.7rem; color: #999; }
+
+  .xp-card { padding: 0.55rem 0; border-bottom: 1px solid #eee; }
+  .xp-card.hidden { display: none; }
+  .xp-card:focus { outline: none; background: #f4f6fa; }
+
+  /* parents of a reply: quieter, on a rail, so the eye lands on the post */
+  .xp-ctx { margin: 0 0 0.35rem 0.55rem; padding-left: 0.6rem; border-left: 2px solid #e3e3e3; color: #666; font-size: 0.8rem; }
+  .xp-ctx details > summary { cursor: pointer; font-size: 0.7rem; color: #999; list-style: none; margin-bottom: 0.2rem; }
+  .xp-ctx details > summary::-webkit-details-marker { display: none; }
+  .xp-ctx details > summary::before { content: "▸ "; }
+  .xp-ctx details[open] > summary::before { content: "▾ "; }
+  .xp-ctx-item { margin-bottom: 0.3rem; }
+  .xp-ctx-item:last-child { margin-bottom: 0; }
+  .xp-ctx-item.own .xp-name { color: #444; }
+  .xp-missing { font-size: 0.72rem; color: #aaa; font-style: italic; margin: 0 0 0.3rem 0.55rem; }
+
+  .xp-head { display: flex; align-items: baseline; gap: 0.3rem; flex-wrap: wrap; }
+  .xp-avatar { width: 18px; height: 18px; border-radius: 50%; align-self: center; flex-shrink: 0; }
+  .xp-name { font-weight: 600; color: #1a1a1a; text-decoration: none; }
+  .xp-handle, .xp-time { color: #999; font-size: 0.72rem; text-decoration: none; }
+  .xp-time:hover, .xp-name:hover { text-decoration: underline; }
+  .xp-to { color: #999; font-size: 0.7rem; }
+  .xp-to a { color: #999; }
+
+  .xp-text { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 0.15rem; }
+  .xp-text a { color: #2a5db0; text-decoration: none; }
+  .xp-text a:hover { text-decoration: underline; }
+  .xp-clamp { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
+  .xp-ctx .xp-clamp { -webkit-line-clamp: 3; }
+  .xp-main .xp-clamp { -webkit-line-clamp: 9; }
+  .xp-clamp.open { -webkit-line-clamp: unset; display: block; }
+
+  .xp-media { display: flex; gap: 0.25rem; margin-top: 0.35rem; overflow-x: auto; }
+  .xp-media img { height: 120px; max-width: 100%; object-fit: cover; border-radius: 4px; border: 1px solid #eee; cursor: zoom-in; }
+  .xp-media img.big { height: auto; max-height: 70vh; cursor: zoom-out; }
+
+  .xp-quote { margin-top: 0.35rem; padding: 0.35rem 0.5rem; border: 1px solid #e6e6e6; border-radius: 6px; font-size: 0.8rem; background: #fff; }
+  .xp-quote .xp-media img { height: 80px; }
+
+  /* own follow-ups of a self-thread */
+  .xp-cont { margin: 0.4rem 0 0 0.55rem; padding-left: 0.6rem; border-left: 2px solid #1a1a1a22; }
+  .xp-cont + .xp-cont { margin-top: 0.3rem; }
+
+  .xp-err { font-size: 0.72rem; color: #a33; padding: 0.3rem 0; }
+  .xp-empty { color: #999; font-size: 0.85rem; padding: 1rem 0; }
+  .xp-keys { font-size: 0.68rem; color: #aaa; }
+</style>
+
+{% macro head(name, handle, avatar, url, ts) %}
+<div class="xp-head">
+  {% if avatar %}<img class="xp-avatar" src="{{ avatar }}" alt="" referrerpolicy="no-referrer" loading="lazy">{% endif %}
+  <a class="xp-name" href="https://x.com/{{ handle }}" target="_blank" rel="noopener">{{ name }}</a>
+  <span class="xp-handle">@{{ handle }}</span>
+  {% if url %}<a class="xp-time" href="{{ url }}" target="_blank" rel="noopener" title="Open on x.com">· {{ ago(ts) if ts else "open" }} ↗</a>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro body(p) %}
+{% if p.replying_to and not p.context %}
+<div class="xp-to">replying to {% for h in p.replying_to %}<a href="https://x.com/{{ h }}" target="_blank" rel="noopener">@{{ h }}</a>{{ " " }}{% endfor %}</div>
+{% endif %}
+{% if p.text %}<div class="xp-text xp-clamp" onclick="xpClamp(event, this)">{{ linkify(p.text) }}</div>{% endif %}
+{% if p.images %}
+<div class="xp-media">{% for src in p.images %}<img src="{{ src }}" alt="" referrerpolicy="no-referrer" loading="lazy" onclick="this.classList.toggle('big')">{% endfor %}</div>
+{% endif %}
+{% if p.quote %}
+<div class="xp-quote">
+  {{ head(p.quote.name, p.quote.handle, "", p.quote.url, 0) }}
+  {% if p.quote.text %}<div class="xp-text xp-clamp" onclick="xpClamp(event, this)">{{ linkify(p.quote.text) }}</div>{% endif %}
+  {% if p.quote.images %}<div class="xp-media">{% for src in p.quote.images %}<img src="{{ src }}" alt="" referrerpolicy="no-referrer" loading="lazy" onclick="this.classList.toggle('big')">{% endfor %}</div>{% endif %}
+</div>
+{% endif %}
+{% endmacro %}
+
+{% macro ctx_item(c, owner) %}
+<div class="xp-ctx-item{% if c.handle|lower == owner|lower %} own{% endif %}">
+  {{ head(c.name, c.handle, "", c.url, 0) }}
+  {% if c.text %}<div class="xp-text xp-clamp" onclick="xpClamp(event, this)">{{ linkify(c.text) }}</div>{% endif %}
+</div>
+{% endmacro %}
+
+<div class="xp" id="xp">
+  <div class="xp-bar">
+    <button class="xp-chip on" data-kind="all" onclick="xpKind(this)">All</button>
+    <button class="xp-chip" data-kind="post" onclick="xpKind(this)">Posts</button>
+    <button class="xp-chip" data-kind="reply" onclick="xpKind(this)">Replies</button>
+    <span class="xp-sep"></span>
+    {% for h in handles %}
+    <button class="xp-chip" data-handle="{{ h|lower }}" onclick="xpHandle(this)">@{{ h }}</button>
+    {% endfor %}
+    <span class="xp-right">
+      <span class="xp-count" id="xp-count"></span>
+      <button class="xp-chip" title="Refetch from RSSHub"
+              hx-get="/panel/x?refresh=1" hx-target="closest .panel-body" hx-swap="innerHTML">↻</button>
+    </span>
+  </div>
+
+  {% for e in errors %}<div class="xp-err">Could not load {{ e }}</div>{% endfor %}
+
+  {% for p in threads %}
+  <div class="xp-card" tabindex="-1" data-handle="{{ p.handle|lower }}" data-kind="{{ 'reply' if p.is_reply else 'post' }}">
+    {% if p.context %}
+    <div class="xp-ctx">
+      {% if p.context|length > 1 %}
+      <details>
+        <summary>{{ p.context|length - 1 }} earlier in thread</summary>
+        {% for c in p.context[:-1] %}{{ ctx_item(c, p.handle) }}{% endfor %}
+      </details>
+      {% endif %}
+      {{ ctx_item(p.context[-1], p.handle) }}
+    </div>
+    {% elif p.is_reply %}
+    <div class="xp-missing">reply to <a href="{{ p.reply_to_url }}" target="_blank" rel="noopener">@{{ p.reply_to_handle }}'s post</a> (not in feed)</div>
+    {% endif %}
+
+    <div class="xp-main">
+      {{ head(p.name, p.handle, p.avatar, p.url, p.ts) }}
+      {{ body(p) }}
+    </div>
+
+    {% for c in p.children recursive %}
+    <div class="xp-cont">
+      {{ head(c.name, c.handle, "", c.url, c.ts) }}
+      {{ body(c) }}
+      {{ loop(c.children) }}
+    </div>
+    {% endfor %}
+  </div>
+  {% endfor %}
+
+  {% if not threads and not errors %}
+  <p class="xp-empty">No X posts. Add accounts with <code>scripts/add_x_feeds.py</code>.</p>
+  {% endif %}
+  {% if threads %}<p class="xp-keys">j / k to move · o to open on x.com</p>{% endif %}
+</div>
+
+<script>
+(function () {
+  var root = document.getElementById('xp');
+  var state = { kind: 'all', handle: null };
+
+  function apply() {
+    var shown = 0;
+    root.querySelectorAll('.xp-card').forEach(function (card) {
+      var ok = (state.kind === 'all' || card.dataset.kind === state.kind) &&
+               (!state.handle || card.dataset.handle === state.handle);
+      card.classList.toggle('hidden', !ok);
+      if (ok) shown++;
+    });
+    document.getElementById('xp-count').textContent = shown + ' shown';
+  }
+
+  window.xpKind = function (btn) {
+    state.kind = btn.dataset.kind;
+    root.querySelectorAll('[data-kind]').forEach(function (b) {
+      if (b.tagName === 'BUTTON') b.classList.toggle('on', b === btn);
+    });
+    apply();
+  };
+  window.xpHandle = function (btn) {
+    state.handle = state.handle === btn.dataset.handle ? null : btn.dataset.handle;
+    root.querySelectorAll('button[data-handle]').forEach(function (b) {
+      b.classList.toggle('on', b.dataset.handle === state.handle);
+    });
+    apply();
+  };
+  // Clicking clamped text expands it; clicking a link inside still follows it.
+  window.xpClamp = function (e, el) {
+    if (e.target.closest('a')) return;
+    el.classList.toggle('open');
+  };
+
+  // j/k between visible cards, o opens the focused one. Only while the
+  // pointer or focus is in this panel, so other panels keep their keys.
+  var active = false;
+  root.addEventListener('mouseenter', function () { active = true; });
+  root.addEventListener('mouseleave', function () { active = root.contains(document.activeElement); });
+  if (!window.xpKeysBound) {
+    window.xpKeysBound = true;
+    document.addEventListener('keydown', function (e) {
+      var r = document.getElementById('xp');
+      if (!r || !window.xpActive || !window.xpActive()) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+      var cards = Array.prototype.filter.call(r.querySelectorAll('.xp-card'), function (c) { return !c.classList.contains('hidden'); });
+      if (!cards.length) return;
+      var i = cards.indexOf(document.activeElement.closest && document.activeElement.closest('.xp-card'));
+      if (e.key === 'j' || e.key === 'k') {
+        i = e.key === 'j' ? Math.min(cards.length - 1, i + 1) : Math.max(0, i < 0 ? 0 : i - 1);
+        cards[i].focus({ preventScroll: true });
+        cards[i].scrollIntoView({ block: 'nearest' });
+        e.preventDefault();
+      } else if (e.key === 'o' && i >= 0) {
+        var a = cards[i].querySelector('.xp-main .xp-time');
+        if (a) window.open(a.href, '_blank', 'noopener');
+      }
+    });
+  }
+  window.xpActive = function () { return active || root.contains(document.activeElement); };
+  apply();
+})();
+</script>

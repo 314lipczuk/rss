@@ -174,7 +174,7 @@
         </div>
       </div>
       <div class="panel-body"
-           hx-get="{% if p.kind == 'jobs' %}/panel/jobs?sort={{ p.sort }}{% else %}/panel/articles?group_id={{ p.group_id }}&sort={{ p.sort }}{% endif %}"
+           hx-get="{% if p.kind == 'jobs' %}/panel/jobs?sort={{ p.sort }}{% elif p.kind == 'x' %}/panel/x{% else %}/panel/articles?group_id={{ p.group_id }}&sort={{ p.sort }}{% endif %}"
            hx-trigger="load"
            hx-swap="innerHTML">
         <div class="loading">Loading...</div>
