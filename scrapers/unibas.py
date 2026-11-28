@@ -14,14 +14,16 @@ class UnibasScraper(BaseScraper):
         filter_ids = config.get("filter_ids", [1122727, 1083156, 1083160])
         limit = config.get("limit", 10)
 
-        data = [
-            ("offset", "0"),
-            ("limit", str(limit)),
-            ("lang", "en"),
-            ("query", ""),
-        ]
-        for fid in filter_ids:
-            data.append(("filter_20", str(fid)))
+        # httpx >=0.28 no longer accepts a list of tuples for form data (it
+        # treats each tuple as a raw body chunk). Use a dict; a list value
+        # emits the repeated "filter_20" key.
+        data = {
+            "offset": "0",
+            "limit": str(limit),
+            "lang": "en",
+            "query": "",
+            "filter_20": [str(fid) for fid in filter_ids],
+        }
 
         client = get_httpx_client()
         resp = client.post(

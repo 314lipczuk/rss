@@ -47,6 +47,7 @@
       min-width: 0;
       display: flex;
       flex-direction: column;
+      gap: 0.5rem;
     }
     .panel-right {
       flex: 1;
@@ -147,6 +148,14 @@
     }
     .save-btn:hover { border-color: #888; }
     .save-btn.saved { background: #1a1a1a; color: #fafafa; border-color: #1a1a1a; }
+    .article-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      align-items: flex-end;
+      flex-shrink: 0;
+    }
+    .article-actions form { display: inline-flex; }
     .loading { color: #999; padding: 1rem 0; font-size: 0.8rem; }
   </style>
 </head>
@@ -154,44 +163,32 @@
   {% include "header.html" %}
 
   <div class="layout">
-    <div class="panel-left">
-      {% set p = panels[0] %}
-      <div class="panel" id="panel-{{ p.slot }}">
-        <div class="panel-header">
-          <span class="panel-title" onclick="togglePicker('{{ p.slot }}')">{{ p.label }}</span>
-          <div class="panel-picker" id="picker-{{ p.slot }}">
-            {% for g in all_groups %}
-            <a href="#" onclick="loadPanel('{{ p.slot }}', {{ g.id }}, '{{ g.name }}'); return false;">{{ g.name }}</a>
-            {% endfor %}
-          </div>
-        </div>
-        <div class="panel-body"
-             hx-get="/panel/articles?group_id={{ p.group_id }}"
-             hx-trigger="load"
-             hx-swap="innerHTML">
-          <div class="loading">Loading...</div>
+    {% macro panel(p) %}
+    <div class="panel" id="panel-{{ p.slot }}">
+      <div class="panel-header">
+        <span class="panel-title" onclick="togglePicker('{{ p.slot }}')">{{ p.label }}</span>
+        <div class="panel-picker" id="picker-{{ p.slot }}">
+          {% for g in all_groups %}
+          <a href="#" onclick="loadPanel('{{ p.slot }}', {{ g.id }}, '{{ g.name }}', '{{ p.sort }}'); return false;">{{ g.name }}</a>
+          {% endfor %}
         </div>
       </div>
+      <div class="panel-body"
+           hx-get="{% if p.kind == 'jobs' %}/panel/jobs?sort={{ p.sort }}{% else %}/panel/articles?group_id={{ p.group_id }}&sort={{ p.sort }}{% endif %}"
+           hx-trigger="load"
+           hx-swap="innerHTML">
+        <div class="loading">Loading...</div>
+      </div>
+    </div>
+    {% endmacro %}
+
+    <div class="panel-left">
+      {{ panel(panels[0]) }}
     </div>
 
     <div class="panel-right">
       {% for p in panels[1:] %}
-      <div class="panel" id="panel-{{ p.slot }}">
-        <div class="panel-header">
-          <span class="panel-title" onclick="togglePicker('{{ p.slot }}')">{{ p.label }}</span>
-          <div class="panel-picker" id="picker-{{ p.slot }}">
-            {% for g in all_groups %}
-            <a href="#" onclick="loadPanel('{{ p.slot }}', {{ g.id }}, '{{ g.name }}'); return false;">{{ g.name }}</a>
-            {% endfor %}
-          </div>
-        </div>
-        <div class="panel-body"
-             hx-get="/panel/articles?group_id={{ p.group_id }}"
-             hx-trigger="load"
-             hx-swap="innerHTML">
-          <div class="loading">Loading...</div>
-        </div>
-      </div>
+      {{ panel(p) }}
       {% endfor %}
     </div>
   </div>
@@ -206,14 +203,14 @@
       picker.classList.toggle('open');
     }
 
-    function loadPanel(slot, groupId, name) {
+    function loadPanel(slot, groupId, name, sort) {
       var panel = document.getElementById('panel-' + slot);
       var title = panel.querySelector('.panel-title');
       var body = panel.querySelector('.panel-body');
       var picker = document.getElementById('picker-' + slot);
       title.textContent = name;
       picker.classList.remove('open');
-      htmx.ajax('GET', '/panel/articles?group_id=' + groupId, {target: body, swap: 'innerHTML'});
+      htmx.ajax('GET', '/panel/articles?group_id=' + groupId + '&sort=' + (sort || 'newest'), {target: body, swap: 'innerHTML'});
     }
 
     // close pickers on outside click

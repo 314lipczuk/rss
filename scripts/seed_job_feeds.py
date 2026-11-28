@@ -1,14 +1,20 @@
 #!/usr/bin/env python3
-"""Seed the database with Swiss university job feeds under a 'Jobs' group."""
+"""Seed the database with Swiss university job sources.
+
+``jobs.create_source`` upserts on the URL, so running this repeatedly is safe
+and is also how you edit a source's keywords or priority: change the entry
+below and run it again.
+"""
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import db
+from core import jobs
+from core.schema import init_db
 from scrapers import get_default_config
 
-JOB_FEEDS = [
+JOB_SOURCES = [
     {
         "url": "https://jobs.ethz.ch/",
         "title": "ETH Jobs",
@@ -34,34 +40,17 @@ JOB_FEEDS = [
 
 
 def main():
-    db.init_db()
-    group_id = db.ensure_group("Jobs")
-
-    for jf in JOB_FEEDS:
-        conn = db.get_db()
-        row = conn.execute("SELECT id FROM feeds WHERE url = ?", (jf["url"],)).fetchone()
-        conn.close()
-
-        if row:
-            # already exists — just ensure it has the Jobs group
-            feed = db.get_feed(row["id"])
-            if not feed.get("group_id"):
-                db.update_feed_config(row["id"], group_id=group_id)
-            print(f"  exists: {jf['title']} (id={row['id']}), ensured group=Jobs")
-            continue
-
-        config = get_default_config(jf["scraper_type"])
-        feed_id = db.create_scraper_feed(
-            url=jf["url"],
-            title=jf["title"],
-            scraper_type=jf["scraper_type"],
-            config=config,
-            keywords=jf.get("keywords", ""),
-            priority=jf.get("priority", 5),
-            group_id=group_id,
+    init_db()
+    for source in JOB_SOURCES:
+        source_id = jobs.create_source(
+            source["url"],
+            source["title"],
+            source["scraper_type"],
+            config=get_default_config(source["scraper_type"]),
+            keywords=source.get("keywords", ""),
+            priority=source.get("priority", 5),
         )
-        print(f"  created: {jf['title']} (id={feed_id})")
-
+        print(f"  {source['title']} (id={source_id})")
     print("Done.")
 
 

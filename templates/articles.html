@@ -25,17 +25,9 @@
   <div class="article-body">
     <a href="{{ url_for('article_page', link=article.link) }}">{{ article.title }}</a>
     <div class="meta">
-      <a href="/feed/{{ article.fid }}" class="feed-tag"
+      <a href="/feed/{{ article.feed_id }}" class="feed-tag"
          style="background: {{ article.color_bg }}; color: {{ article.color_text }};">{{ article.feed_title }}</a>
       {% if article.date_str %}<span>{{ article.date_str }}</span>{% endif %}
-      {% if article.feed_type == 'scraper' and article.keyword_score > 0 %}
-      <span style="background:#e8f5e9; color:#2e7d32; padding:0.1rem 0.3rem; border-radius:2px; font-size:0.65rem; margin-left:0.3rem;"
-            title="Keyword match: {{ (article.keyword_score * 100)|int }}%">kw {{ (article.keyword_score * 100)|int }}%</span>
-      {% endif %}
-      {% if article.feed_type == 'scraper' and article.llm_score is defined and article.llm_score >= 0 %}
-      <span style="background:#e3f2fd; color:#1565c0; padding:0.1rem 0.3rem; border-radius:2px; font-size:0.65rem; margin-left:0.3rem;"
-            title="{{ article.llm_summary }}">ai {{ (article.llm_score * 100)|int }}%</span>
-      {% endif %}
     </div>
   </div>
   <div style="display:flex; gap:0.3rem; align-items:flex-start; flex-shrink:0;">
@@ -44,11 +36,9 @@
     {% include "save_button.html" %}
     {% endwith %}
     {% endif %}
-    {% if article.feed_type == 'scraper' %}
     {% with article_id=article.id, dismissed=article.dismissed %}
     {% include "dismiss_button.html" %}
     {% endwith %}
-    {% endif %}
   </div>
 </div>
 {% endfor %}

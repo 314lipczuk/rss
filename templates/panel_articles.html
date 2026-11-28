@@ -3,16 +3,18 @@
   <div class="article-body">
     <a href="{{ url_for('article_page', link=article.link) }}">{{ article.title }}</a>
     <div class="meta">
-      <a href="/feed/{{ article.fid }}" class="feed-tag"
+      <a href="/feed/{{ article.feed_id }}" class="feed-tag"
          style="background: {{ article.color_bg }}; color: {{ article.color_text }};">{{ article.feed_title }}</a>
       {% if article.date_str %}<span>{{ article.date_str }}</span>{% endif %}
     </div>
   </div>
-  {% if article.link %}
-  {% with saved=article.saved, link=article.link %}
-  {% include "save_button.html" %}
-  {% endwith %}
-  {% endif %}
+  <div class="article-actions">
+    {% if article.link %}
+    {% with saved=article.saved, link=article.link %}
+    {% include "save_button.html" %}
+    {% endwith %}
+    {% endif %}
+  </div>
 </div>
 {% endfor %}
 {% if not articles %}

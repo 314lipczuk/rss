@@ -1,25 +1,16 @@
 <form class="config-form"
       method="post"
-      hx-post="{% if feed.feed_type == 'scraper' %}/job-feed/{{ feed.id }}/config{% else %}/feed/{{ feed.id }}/config{% endif %}"
+      hx-post="/feed/{{ feed.id }}/config"
       hx-target="#config"
       hx-swap="innerHTML">
   <h2>{{ feed.title or feed.url }}</h2>
   <p style="font-size: 0.75rem; color: #999; margin-bottom: 0.3rem;">{{ feed.url }}</p>
   <p style="font-size: 0.75rem; color: #999; margin-bottom: 0.8rem;">
     Last fetched: {% if feed.last_fetched %}{{ feed.last_fetched | int | timestamp_fmt }}{% else %}never{% endif %}
-    {% if feed.feed_type == 'scraper' and scraper_config %}
-    &middot; Scraper: {{ scraper_config.scraper_type }}
-    {% endif %}
   </p>
 
   <label>Display Name</label>
   <input type="text" name="title" value="{{ feed.title }}">
-
-  {% if feed.feed_type == 'scraper' and scraper_config %}
-  <label>Keywords (comma-separated)</label>
-  <input type="text" name="keywords" value="{{ scraper_config.keywords }}" placeholder="machine learning, python, data science">
-  <p style="font-size: 0.7rem; color: #999; margin-top: -0.4rem; margin-bottom: 0.6rem;">Jobs matching more keywords rank higher. Changing keywords re-scores all articles.</p>
-  {% endif %}
 
   <label>Group</label>
   <select name="group_id" style="font-size: 0.85rem; padding: 0.3rem 0.5rem; border: 1px solid #ccc; margin-bottom: 0.6rem; max-width: 400px;">

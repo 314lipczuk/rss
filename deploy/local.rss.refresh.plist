@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>local.rss.refresh</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/polya/workshop/rss/.venv/bin/python</string>
+    <string>/Users/polya/workshop/rss/cli.py</string>
+    <string>auto</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>/Users/polya/workshop/rss</string>
+
+  <!-- Every hour, on the hour. `auto` works out what is actually due, so the
+       hourly tick is cheap when nothing is stale. If the machine is asleep at
+       the fire time, launchd runs it once shortly after wake, which is the
+       whole reason this is not a crontab. -->
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Minute</key>
+    <integer>0</integer>
+  </dict>
+
+  <!-- launchd hands a job a bare PATH. The analyser (`pi`) and the speech
+       pipeline (`q3-tts`, `ffmpeg`) are looked up on it, so name their homes
+       explicitly rather than relying on the login shell. -->
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/Users/polya/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>PYTHONUNBUFFERED</key>
+    <string>1</string>
+  </dict>
+
+  <key>StandardOutPath</key>
+  <string>/Users/polya/workshop/rss/data/refresh.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/polya/workshop/rss/data/refresh.log</string>
+
+  <!-- Low priority: this is background upkeep, never worth stealing I/O from
+       whatever the user is actually doing. -->
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>LowPriorityIO</key>
+  <true/>
+  <key>Nice</key>
+  <integer>5</integer>
+</dict>
+</plist>
